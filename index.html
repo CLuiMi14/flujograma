@@ -84,7 +84,18 @@ kbd{background:var(--btn);border:1px solid var(--line);border-bottom-width:2px;b
 #sbh .th{top:2px;height:9px;min-width:30px}#sbv .th{left:2px;width:9px;min-height:30px}
 .seg{display:flex;flex-direction:column;gap:4px}.seg button{font-size:12px;padding:5px 6px;text-align:left}.seg button.on{background:var(--accent-soft);border-color:var(--accent)}
 .lrv{cursor:ew-resize}
-@media (max-width:760px){#pal{width:92px}}
+@media (max-width:760px){
+#top{flex-wrap:nowrap;overflow-x:auto;gap:6px;padding:6px 8px;scrollbar-width:none}#top::-webkit-scrollbar{display:none}
+#top .grp{flex-wrap:nowrap;margin-left:0!important;flex:none}#top .brand{flex:none}#titulo{flex:0 0 150px;min-width:120px}#estado{display:none}
+button{min-height:36px}
+#main{flex-direction:column}
+#pal{order:2;width:auto;flex:none;flex-direction:row;align-items:center;gap:8px;overflow-x:auto;overflow-y:hidden;border-right:0;border-top:1px solid var(--line);padding:6px 8px}
+#pal h4,#pal>div[style]{display:none}
+#shapes{flex-direction:row!important;gap:6px!important;flex:none}.shape-btn{flex:none;min-width:68px;padding:4px;gap:2px}.shape-btn svg{height:26px;width:auto}
+#pal{max-height:92px}#pal>button,.seg button{white-space:nowrap}
+#pal>button{flex:none}.seg{flex-direction:row;flex:none}
+#tip{display:none}
+}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 
@@ -719,6 +730,49 @@ function closeEditor(commit){
 /* ---------- interacción con el lienzo ---------- */
 const sv=$('sv');let drag=null,last={key:null,t:0,x:0,y:0},spaceDown=false;
 function nodeAt(p,skip){for(let i=M.figuras.length-1;i>=0;i--){const n=M.figuras[i];if(n.id===skip)continue;const g=G[n.id];if(Math.abs(p.x-g.x)<=g.w/2&&Math.abs(p.y-g.y)<=g.h/2)return n.id}return null}
+/* ---------- táctil: solo dedos (el mouse no cambia). Un dedo en el fondo mueve el lienzo; dos dedos mueven y hacen zoom ---------- */
+const tPtr=new Map();let tG=null,tLane={id:null,t:0};
+function tCtr(){const a=[...tPtr.values()];return {x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2,d:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)||1}}
+sv.addEventListener('pointerdown',e=>{
+  if(e.pointerType!=='touch')return;
+  tPtr.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(tPtr.size===2){
+    if(drag){if(drag.mode==='move'&&drag.moved)changed();drag=null;ovState=null;drawOverlay()}
+    tG={mode:'pinch',c:tCtr()};e.stopImmediatePropagation();e.preventDefault();try{sv.setPointerCapture(e.pointerId)}catch(_){}return;
+  }
+  if(tPtr.size>2){e.stopImmediatePropagation();return}
+  if(!e.target.closest('[data-h],[data-n],[data-e],[data-lr]')){
+    if(edState)closeEditor(true);
+    const lt=e.target.closest('[data-l]');
+    tG={mode:'pan',x:e.clientX,y:e.clientY,tx:view.tx,ty:view.ty,moved:false,lane:lt?lt.dataset.l:null};
+    e.stopImmediatePropagation();e.preventDefault();try{sv.setPointerCapture(e.pointerId)}catch(_){}
+  }
+},true);
+sv.addEventListener('pointermove',e=>{
+  if(e.pointerType!=='touch'||!tPtr.has(e.pointerId))return;
+  tPtr.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(!tG)return;e.stopImmediatePropagation();
+  if(tG.mode==='pinch'&&tPtr.size===2){
+    const c=tCtr(),r=$('cv').getBoundingClientRect();
+    view.tx+=c.x-tG.c.x;view.ty+=c.y-tG.c.y;applyView();
+    zoomAt(c.d/tG.c.d,c.x-r.left,c.y-r.top);tG.c=c;
+  }else if(tG.mode==='pan'){
+    if(Math.hypot(e.clientX-tG.x,e.clientY-tG.y)>5)tG.moved=true;
+    if(tG.moved){view.tx=tG.tx+e.clientX-tG.x;view.ty=tG.ty+e.clientY-tG.y;applyView()}
+  }
+},true);
+function tEnd(e){
+  if(e.pointerType!=='touch'||!tPtr.has(e.pointerId))return;
+  tPtr.delete(e.pointerId);
+  if(!tG)return;e.stopImmediatePropagation();
+  if(tG.mode==='pan'&&!tG.moved){
+    if(tG.lane){const now=Date.now(),dbl=tLane.id===tG.lane&&now-tLane.t<380;tLane={id:dbl?null:tG.lane,t:now};clearSel();selL=tG.lane;refresh();if(dbl)openEditor('lane',tG.lane)}
+    else if(selN.size||selE||selL){clearSel();refresh()}
+  }
+  if(tG.mode==='pinch'&&tPtr.size>0)return;
+  tG=null;
+}
+sv.addEventListener('pointerup',tEnd,true);sv.addEventListener('pointercancel',tEnd,true);
 sv.addEventListener('pointerdown',e=>{
   if(edState)closeEditor(true);
   $('cv').focus({preventScroll:true});
