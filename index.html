@@ -148,6 +148,8 @@ button{min-height:36px}
 <div id="modal" hidden></div>
 <input type="file" id="file" accept=".json,application/json,text/plain" hidden>
 
+<script src="mantenimiento.js"></script>
+<script src="mant-config.js"></script>
 <script>
 (function(){
 'use strict';
@@ -1038,6 +1040,7 @@ $('b-fmt').onclick=()=>{
   $('m-ce').onclick=()=>importText(JSON.stringify(EJEMPLO));
   $('m-cs').onclick=async()=>{try{await navigator.clipboard.writeText(SPEC);toast('Formato copiado.')}catch(e){const r=document.createRange();r.selectNodeContents($('m-spec'));const s=getSelection();s.removeAllRanges();s.addRange(r);toast('Selecciona y copia con Ctrl+C.')}};
 };
+if(window.CL_MANT)window.CL_MANT.backup=()=>{$('b-json').click()};
 $('b-help').onclick=()=>{
   openModal('Cómo usar el editor',`<ol>
   <li><b>Agregar figuras:</b> haz clic en una figura de la izquierda (o arrástrala al lienzo) y escribe.</li>
@@ -1048,7 +1051,7 @@ $('b-help').onclick=()=>{
   <li><b>Color:</b> selecciona una o varias figuras y elige un color en la barra superior del lienzo.</li>
   <li><b>Moverte:</b> barras de desplazamiento abajo y a la derecha, o rueda del mouse (o trackpad). <kbd>Ctrl</kbd> + rueda para zoom. Barra espaciadora + arrastrar también mueve.</li>
   <li><b>Atajos:</b> <kbd>Ctrl</kbd>+<kbd>Z</kbd> deshacer, <kbd>Ctrl</kbd>+<kbd>Y</kbd> rehacer, <kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>V</kbd> copiar y pegar, <kbd>Ctrl</kbd>+<kbd>D</kbd> duplicar, <kbd>Supr</kbd> borrar, flechas para mover.</li>
-  <li><b>Dos computadores:</b> en este archivo se guarda solo en este navegador. Para llevarlo a otro equipo usa «Guardar archivo» y «Abrir / pegar».</li></ol>`,'<button id="m-c" class="primary">Entendido</button>');
+  <li><b>Dos computadores:</b> en este archivo se guarda solo en este navegador. Para llevarlo a otro equipo usa «Guardar archivo» y «Abrir / pegar».</li></ol><div id="clm-host"></div>`,'<button id="m-c" class="primary">Entendido</button>');
   $('m-c').onclick=closeModal;
 };
 
