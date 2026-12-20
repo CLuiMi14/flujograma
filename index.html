@@ -148,7 +148,7 @@ button{min-height:36px}
 <div id="modal" hidden></div>
 <input type="file" id="file" accept=".json,application/json,text/plain" hidden>
 
-<script src="mantenimiento.js"></script>
+<script src="guardar.js"></script><script src="mantenimiento.js"></script>
 <script src="mant-config.js"></script>
 <script>
 (function(){
@@ -938,8 +938,7 @@ async function saveFile(name,data,okMsg){
   }
   try{
     const blob=data instanceof Blob?data:new Blob([data],{type:/\.json$/.test(name)?'application/json':/\.svg$/.test(name)?'image/svg+xml':'text/plain'});
-    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();
-    setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);toast(okMsg);
+    const r=await CLGuardar.guardar(blob,name,{titulo:name});toast(r==='cancelado'?CLGuardar.mensaje(r):/\.json$/.test(name)?CLGuardar.mensaje(r):okMsg);
   }catch(e){toast('No se pudo descargar el archivo.')}
 }
 function saveJSON(){saveFile(safeName()+'.json',JSON.stringify(serialize(),null,2),'Archivo guardado. Ábrelo en el otro computador con «Abrir / pegar».')}
