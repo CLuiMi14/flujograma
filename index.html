@@ -376,6 +376,12 @@ function labelPos(pts){const a=pts[0],b=pts[1],L=dist(a,b),t=L>70?34:L/2;return 
 function pal(key,dark){const p=PAL[key]||PAL.durazno;const v=dark?p.d:p.l;return {f:v[0],s:v[1]}}
 
 /* ---------- dibujo de la escena ---------- */
+function laneText(c,cx,cy,maxW,th){
+  const fs=c.fs||13,fam=(FUENTES[c.ff]||FUENTES.std).f,css=`600 ${fs}px ${fam}`,lh=fs+3;
+  const lines=wrapF(c.nombre,maxW,css),y0=cy-(lines.length-1)*lh/2;
+  const rot=c.rot===90?` transform="rotate(-90 ${R(cx)} ${R(cy)})"`:'';
+  return `<g${rot}>`+lines.map((t,j)=>`<text x="${R(cx)}" y="${R(y0+j*lh)}" text-anchor="middle" dominant-baseline="central" style="font:${css};fill:${th.text}">${esc(t)}</text>`).join('')+'</g>';
+}
 function scene(o){
   // o: {screen,dark,tight,only:Set de ids de figuras}
   const maxR=computeGeom();const th=o.dark?TH.dark:TH.light;
@@ -390,15 +396,13 @@ function scene(o){
     if(!V){
       s+=`<rect x="0" y="${y}" width="${laneW}" height="${c.alto}" style="fill:${bgc};stroke:${th.laneLine};stroke-width:1"/>`;
       s+=`<g class="lh" data-l="${c.id}"><rect x="0" y="${y}" width="${HW}" height="${c.alto}" style="${hs}"/>`;
-      const lines=wrapF(c.nombre,HW-18,'600 13px '+FONT);const y0=y+c.alto/2-(lines.length-1)*8;
-      lines.forEach((t,j)=>{s+=`<text x="${HW/2}" y="${y0+j*16}" text-anchor="middle" dominant-baseline="central" style="font:600 13px ${FONT};fill:${th.text}">${esc(t)}</text>`});
+      s+=laneText(c,HW/2,y+c.alto/2,c.rot===90?c.alto-18:HW-18,th);
       s+='</g>';
       if(o.screen)s+=`<rect class="lr" data-lr="${c.id}" x="0" y="${y+c.alto-4}" width="${laneW}" height="8" style="fill:transparent"/>`;
     }else{
       s+=`<rect x="${y}" y="0" width="${c.alto}" height="${laneW}" style="fill:${bgc};stroke:${th.laneLine};stroke-width:1"/>`;
       s+=`<g class="lh" data-l="${c.id}"><rect x="${y}" y="0" width="${c.alto}" height="${HH}" style="${hs}"/>`;
-      const lines=wrapF(c.nombre,c.alto-18,'600 13px '+FONT);const y0=HH/2-(lines.length-1)*8;
-      lines.forEach((t,j)=>{s+=`<text x="${y+c.alto/2}" y="${y0+j*16}" text-anchor="middle" dominant-baseline="central" style="font:600 13px ${FONT};fill:${th.text}">${esc(t)}</text>`});
+      s+=laneText(c,y+c.alto/2,HH/2,c.rot===90?HH-18:c.alto-18,th);
       s+='</g>';
       if(o.screen)s+=`<rect class="lrv" data-lr="${c.id}" x="${y+c.alto-4}" y="0" width="8" height="${laneW}" style="fill:transparent"/>`;
     }
@@ -565,7 +569,7 @@ function fit(){
 /* ---------- modelo: serializar / leer ---------- */
 function serialize(){
   return {formato:'flujograma-v1',titulo:M.titulo,orientacion:isV()?'vertical':'horizontal',
-    calles:M.calles.map(c=>({id:c.id,nombre:c.nombre,alto:c.alto})),
+    calles:M.calles.map(c=>{const o={id:c.id,nombre:c.nombre,alto:c.alto};if(c.fs&&c.fs!==13)o.tam=c.fs;if(c.ff&&c.ff!=='std')o.fuente=c.ff;if(c.rot===90)o.giro=90;return o}),
     figuras:M.figuras.map(n=>{const o={id:n.id,tipo:n.tipo,texto:n.texto,color:n.color,x:Math.round(n.x),y:Math.round(n.y)};if(n.calle)o.calle=n.calle;if(n.ancho)o.ancho=n.ancho;if(n.al&&n.al!=='c')o.alineacion=n.al==='l'?'izquierda':'derecha';if(n.fs&&n.fs!==14)o.tam=n.fs;if(n.ff&&n.ff!=='std')o.fuente=n.ff;if(n.b)o.negrita=true;if(n.i)o.cursiva=true;return o}),
     conexiones:M.conexiones.map(e=>{const o={id:e.id,de:e.de,a:e.a,linea:e.linea,flechas:e.flechas};if(e.texto)o.texto=e.texto;if(e.forma&&e.forma!=='auto')o.forma=e.forma;if(e.off)o.desvio=Math.round(e.off);return o})};
 }
@@ -580,7 +584,9 @@ function fromData(d,warn){
   (Array.isArray(d.calles)?d.calles:[]).forEach((c,i)=>{
     if(typeof c==='string')c={nombre:c};
     let id=c.id&&!usedL.has(String(c.id))?String(c.id):rid('c',usedL);usedL.add(id);
-    m.calles.push({id,nombre:String(c.nombre||c.titulo||'Calle '+(i+1)).slice(0,60),alto:Math.max(CALLE_MIN,Math.min(CALLE_MAX,Number(c.alto)||(V?230:170)))});
+    const L={id,nombre:String(c.nombre||c.titulo||'Calle '+(i+1)).slice(0,60),alto:Math.max(CALLE_MIN,Math.min(CALLE_MAX,Number(c.alto)||(V?230:170)))};
+    {const tz=Math.round(Number(c.tam));if(tz>=8&&tz<=40&&tz!==13)L.fs=tz;if(FUENTES[c.fuente]&&c.fuente!=='std')L.ff=c.fuente;if(Number(c.giro)===90)L.rot=90}
+    m.calles.push(L);
   });
   const laneBy=v=>{if(v==null||v==='')return null;let c=m.calles.find(c=>c.id===String(v));if(!c)c=m.calles.find(c=>norm(c.nombre)===norm(v));if(!c&&Number.isInteger(+v)&&m.calles[+v-1])c=m.calles[+v-1];return c||null};
   const usedN=new Set();
@@ -726,7 +732,7 @@ function renderBar(){
     }
   }else if(selL){
     const i=M.calles.findIndex(c=>c.id===selL);
-    if(i>=0)h+=`<span class="lbl">Calle</span><button data-a="lrename">Renombrar</button><button data-a="lup" ${i===0?'disabled':''}>↑ Subir</button><button data-a="ldown" ${i===M.calles.length-1?'disabled':''}>↓ Bajar</button><button data-a="lbig">Más alta</button><button data-a="lsmall">Más baja</button><button data-a="lalto" title="Escribir el alto exacto">Alto…</button><button class="danger" data-a="ldel">Eliminar</button>`;
+    if(i>=0)h+=`<span class="lbl">Calle</span><button data-a="lrename">Renombrar</button><button data-a="lup" ${i===0?'disabled':''}>↑ Subir</button><button data-a="ldown" ${i===M.calles.length-1?'disabled':''}>↓ Bajar</button><button data-a="lbig">Más alta</button><button data-a="lsmall">Más baja</button><button data-a="lalto" title="Escribir el alto exacto">Alto…</button><span class="sep"></span><span class="lbl">Nombre</span><select id="b-lfs" aria-label="Tamaño del nombre">${TAMS.concat([13]).sort((p,q)=>p-q).filter((v,k,ar)=>ar.indexOf(v)===k).map(t=>`<option value="${t}"${(M.calles[i].fs||13)===t?' selected':''}>${t}</option>`).join('')}</select><select id="b-lff" aria-label="Letra del nombre">${Object.keys(FUENTES).map(k=>`<option value="${k}" style="font-family:${FUENTES[k].f.replace(/"/g,'&quot;')}"${(M.calles[i].ff||'std')===k?' selected':''}>${FUENTES[k].n}</option>`).join('')}</select><button data-a="lrot:0" title="Nombre horizontal" class="${M.calles[i].rot===90?'':'on'}">0°</button><button data-a="lrot:90" title="Nombre girado 90°" class="${M.calles[i].rot===90?'on':''}">90°</button><span class="sep"></span><button class="danger" data-a="ldel">Eliminar</button>`;
   }
   b.innerHTML=h||'<span class="vacio">Selecciona una figura, una línea o una calle para editarla aquí.</span>';
 }
@@ -746,6 +752,7 @@ $('bar').addEventListener('click',e=>{
   else if(a==='cfmt'){const n=M.figuras.find(n=>selN.has(n.id));if(n){fmtClip={al:n.al,fs:n.fs,ff:n.ff,b:n.b,i:n.i};renderBar();toast('Formato copiado. Selecciona otras figuras y pulsa «Pegar formato».')}}
   else if(a==='pfmt'){if(fmtClip){M.figuras.forEach(n=>{if(selN.has(n.id))['al','fs','ff','b','i'].forEach(k=>{if(fmtClip[k]===undefined)delete n[k];else n[k]=fmtClip[k]})});changed()}}
   else if(a==='enderezar'){const x=M.conexiones.find(x=>x.id===selE);if(x){x.off=0;changed()}}
+  else if(a==='lrot'){const c=M.calles.find(c=>c.id===selL);if(c){if(v==='90')c.rot=90;else delete c.rot;changed()}}
   else if(a==='lalto'){const c=M.calles.find(c=>c.id===selL);if(c)altoCalle(c)}
   else if(a==='inv'){const x=M.conexiones.find(x=>x.id===selE);if(x){[x.de,x.a]=[x.a,x.de];changed()}}
   else if(a==='lrename')openEditor('lane',selL);
@@ -756,6 +763,8 @@ $('bar').addEventListener('click',e=>{
 $('bar').addEventListener('change',e=>{
   if(e.target.id==='b-fs'&&e.target.value){const v=+e.target.value;M.figuras.forEach(n=>{if(selN.has(n.id)){if(v===14)delete n.fs;else n.fs=v}});changed();return}
   if(e.target.id==='b-ff'&&e.target.value){const v=e.target.value;M.figuras.forEach(n=>{if(selN.has(n.id)){if(v==='std')delete n.ff;else n.ff=v}});changed();return}
+  if(e.target.id==='b-lfs'){const c=M.calles.find(c=>c.id===selL);if(c){const v=+e.target.value;if(v===13)delete c.fs;else c.fs=v;changed()}return}
+  if(e.target.id==='b-lff'){const c=M.calles.find(c=>c.id===selL);if(c){const v=e.target.value;if(v==='std')delete c.ff;else c.ff=v;changed()}return}
   if(e.target.id==='b-forma'){const x=M.conexiones.find(x=>x.id===selE);if(x){x.forma=e.target.value;x.off=0;changed()}return}
   if(e.target.id==='b-tipo'&&e.target.value){
     M.figuras.forEach(n=>{if(selN.has(n.id)){if(n.color===TIPOS[n.tipo].color)n.color=TIPOS[e.target.value].color;n.tipo=e.target.value}});changed();
@@ -1339,7 +1348,7 @@ const SPEC=`FORMATO «flujograma-v1» (JSON). Entrega SOLO el JSON, sin explicac
 }
 REGLAS
 - "orientacion": horizontal (calles como filas, el flujo va de izquierda a derecha) o vertical (calles como columnas, el flujo va de arriba hacia abajo). Por defecto horizontal.
-- "calles": opcional (0, 1 o varias; de arriba hacia abajo si son horizontales, de izquierda a derecha si son verticales). "alto" es el grosor de la calle y es opcional (170 horizontal, 230 vertical).
+- "calles": opcional (0, 1 o varias; de arriba hacia abajo si son horizontales, de izquierda a derecha si son verticales). "alto" es el grosor de la calle y es opcional; también opcionales "tam" (8 a 40, por defecto 13), "fuente" (serif | mono | man) y "giro" (90 para escribir el nombre girado) (170 horizontal, 230 vertical).
 - "tipo": inicio | proceso | decision | texto | fin | documento | subproceso | datos (base de datos o sistema) | plazocal (plazo, espera o fecha límite, con calendario; también vale «plazo») | conector (círculo con una letra o número, une dos partes del flujograma: «A» sale en un lugar y «A» entra en otro).
 - "calle": id (o nombre) de la calle donde va la figura. Obligatorio si hay calles.
 - "paso": número (1, 2, 3…) en el sentido del flujo; el editor ubica la figura sola. Dos figuras no deben tener la misma calle y el mismo paso.
