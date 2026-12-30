@@ -4,10 +4,13 @@
     "label": "Flujograma",
     "cache": "flujograma-",
     "prefixes": [
-      "flujograma-"
+      "flujograma-",
+      "flujograma_"
     ],
     "keys": [],
-    "idb": []
+    "idb": [
+      "flujograma"
+    ]
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = C;
   else { r.CL_MANT = C; if (r.CLMant) r.CLMant.auto(C); }

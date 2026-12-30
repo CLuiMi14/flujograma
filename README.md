@@ -1,7 +1,10 @@
 # Editor de flujogramas
 
-PWA de LuiLab. Datos solo en este navegador (sin nube): usa el respaldo del propio programa.
+PWA de LuiLab (v2.0.0). Dibuja flujogramas con calles, figuras (incluye «Plazo» con calendario), plantillas, alinear y repartir, encabezado y marca de agua al exportar, PDF en hoja grande o en hojas carta, texto con formato y flechas cuyo recorrido se puede editar.
 
-Sin Google Calendar ni sincronización entre dispositivos (eso solo existe en la versión dentro de Claude).
+- Datos solo en este navegador (sin nube): varios flujogramas en «Mis flujogramas». Respaldo: botón «i» → Guardar respaldo (`flujograma-respaldo-AAAA-MM-DD-HHMM.json`).
+- Abre: `.json` (formato `flujograma-v1`), `.drawio` (diagrams.net, también comprimido) y Mermaid `.mmd`. Exporta PNG, PDF (una página del tamaño del flujograma), SVG y archivo editable.
+- Estándar LuiLab: base (`luilab-base.js/css`: PIN opcional, Claro/Oscuro/Auto, hoja «i», avisos), Roboto incluida, firma, mantenimiento y aviso de actualización.
+- La versión dentro de Claude (artefacto) no tiene PIN ni hoja «i» de la base y guarda en la cuenta de Claude.
 
-Actualizar: subir el número de caché en sw.js.
+Actualizar: subir el número de caché en `sw.js`. Pruebas: `node tests/<archivo>.test.js`.
