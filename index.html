@@ -155,6 +155,8 @@ kbd{background:var(--btn);border:1px solid var(--line);border-bottom-width:2px;b
       <button id="b-calle">＋ Nueva</button>
       <div style="font-size:12px;color:var(--muted);margin-top:4px">Dirección</div>
       <div class="seg" id="orient"><button data-o="h">↔ Filas</button><button data-o="v">↕ Columnas</button></div>
+      <h4>Columnas</h4>
+      <button id="b-col" title="Agrega una columna (etapa) con nombre que cruza las calles">＋ Nueva</button>
       <h4>Conectar</h4>
       <div style="font-size:12px;color:var(--muted);line-height:1.4">Pasa el mouse sobre una figura y arrastra desde el punto azul hasta otra.</div>
     </aside>
@@ -215,12 +217,13 @@ function norm(s){return String(s==null?'':s).toLowerCase().normalize('NFD').repl
 function rid(p,used){let i;do{i=p+Math.random().toString(36).slice(2,7)}while(used&&used.has(i));return i}
 
 /* ---------- estado ---------- */
-let M={titulo:'',orient:'h',calles:[],figuras:[],conexiones:[]};
+let M={titulo:'',orient:'h',calles:[],cols:[],figuras:[],conexiones:[]};
 const isV=()=>M.orient==='v';
 const head=()=>isV()?HH:HW;
 let BND={x0:0,y0:0,x1:600,y1:300};
 let flowId=null, hist=[], hi=-1;
-let selN=new Set(), selE=null, selL=null;
+let selN=new Set(), selE=null, selL=null, selC=null;
+const COLH=40;
 let view={tx:HW+40,ty:60,k:1};
 let G={}, LT={}, RT={}, laneW=1500, clip=null, userTouched=false, firstAdd=0;
 
@@ -274,6 +277,13 @@ function computeGeom(){
   computeRoutes();
   return maxR;
 }
+function colGeom(){
+  const V=isV(),cs=M.calles.length?(V?HH:HW):(V?Y0V-STEPV/2:X0-STEP/2);
+  let t0=0,t1=totalLaneH();
+  if(!M.calles.length){t0=1e9;t1=-1e9;for(const id in G){const g=G[id];t0=Math.min(t0,V?g.x-g.w/2:g.y-g.h/2);t1=Math.max(t1,V?g.x+g.w/2:g.y+g.h/2)}if(t0>t1){t0=0;t1=300}else{t0-=40;t1+=40}}
+  let a=cs;const items=(M.cols||[]).map(c=>{const o={c,a0:a,a1:a+c.ancho};a+=c.ancho;return o});
+  return {cs,t0,t1,items,end:a};
+}
 function totalLaneH(){return M.calles.reduce((a,c)=>a+c.alto,0)}
 function laneAtY(y){ // y = coordenada transversal (y en calles horizontales, x en verticales)
   let acc=0;
@@ -306,11 +316,28 @@ function routeKinds(a,b,e){
     lvh:()=>{const s=sidePt(a,sv_),t=sidePt(b,th);return {k:'lvh',ss:sv_,ts:th,p:[s,{x:s.x,y:t.y},t]}}};
   return mk;
 }
+const SDIR={r:[1,0],l:[-1,0],t:[0,-1],b:[0,1]};
+function autoSide(g,o){const dx=o.x-g.x,dy=o.y-g.y,gx=Math.abs(dx)-(g.w+o.w)/2,gy=Math.abs(dy)-(g.h+o.h)/2;return gx>=gy?(dx>=0?'r':'l'):(dy>=0?'b':'t')}
+function routeSides(a,b,sa,sb,skip){
+  const s=sidePt(a,sa),t=sidePt(b,sb),m=24,da=SDIR[sa],db=SDIR[sb];
+  const p1={x:s.x+da[0]*m,y:s.y+da[1]*m},p4={x:t.x+db[0]*m,y:t.y+db[1]*m};
+  const mids=[[{x:p4.x,y:p1.y}],[{x:p1.x,y:p4.y}],[{x:(p1.x+p4.x)/2,y:p1.y},{x:(p1.x+p4.x)/2,y:p4.y}],[{x:p1.x,y:(p1.y+p4.y)/2},{x:p4.x,y:(p1.y+p4.y)/2}]];
+  let best=null;
+  for(const mid of mids){
+    const p=simp([s,p1,...mid,p4,t]);let len=0;for(let i=1;i<p.length;i++)len+=dist(p[i-1],p[i]);
+    const d0=[p[1].x-p[0].x,p[1].y-p[0].y],dN=[p[p.length-2].x-p[p.length-1].x,p[p.length-2].y-p[p.length-1].y];
+    const back=(d0[0]*da[0]+d0[1]*da[1]<-.5?500:0)+(dN[0]*db[0]+dN[1]*db[1]<-.5?500:0);
+    const cost=len/10+p.length*4+back+hitsFig(p,skip)*40;
+    if(!best||cost<best.cost)best={cost,p};
+  }
+  return best;
+}
 function computeRoutes(){
   RT={};const asg={};
   for(let pass=0;pass<3;pass++){
     for(const e of M.conexiones){
       const a=G[e.de],b=G[e.a];if(!a||!b)continue;
+      if(e.sd||e.ed){const sa=e.sd||autoSide(a,b),sb=e.ed||autoSide(b,a),r=routeSides(a,b,sa,sb,new Set([e.de,e.a]));RT[e.id]=r.p;asg[e.id]={ss:sa,ts:sb};r.p._k='sides';continue}
       const usedS=(id,side)=>M.conexiones.some(o=>o!==e&&asg[o.id]&&((o.de===id&&asg[o.id].ss===side)||(o.a===id&&asg[o.id].ts===side)));
       const dx=b.x-a.x,dy=b.y-a.y;
       const gx=Math.abs(dx)-(a.w+b.w)/2,gy=Math.abs(dy)-(a.h+b.h)/2;
@@ -376,6 +403,18 @@ function labelPos(pts){const a=pts[0],b=pts[1],L=dist(a,b),t=L>70?34:L/2;return 
 function pal(key,dark){const p=PAL[key]||PAL.durazno;const v=dark?p.d:p.l;return {f:v[0],s:v[1]}}
 
 /* ---------- dibujo de la escena ---------- */
+function laneText(c,cx,cy,maxW,th){
+  const fs=c.fs||13,fam=(FUENTES[c.ff]||FUENTES.std).f,css=`600 ${fs}px ${fam}`,lh=fs+3;
+  const lines=wrapF(c.nombre,maxW,css),y0=cy-(lines.length-1)*lh/2;
+  const rot=c.rot===90?` transform="rotate(-90 ${R(cx)} ${R(cy)})"`:'';
+  return `<g${rot}>`+lines.map((t,j)=>`<text x="${R(cx)}" y="${R(y0+j*lh)}" text-anchor="middle" dominant-baseline="central" style="font:${css};fill:${th.text}">${esc(t)}</text>`).join('')+'</g>';
+}
+function colText(c,cx,cy,maxW,th){
+  const fs=c.fs||13,fam=(FUENTES[c.ff]||FUENTES.std).f,css=`600 ${fs}px ${fam}`,lh=fs+3;
+  const lines=wrapF(c.nombre,maxW,css),y0=cy-(lines.length-1)*lh/2;
+  const rot=c.rot===90?` transform="rotate(-90 ${R(cx)} ${R(cy)})"`:'';
+  return `<g${rot}>`+lines.map((t,j)=>`<text x="${R(cx)}" y="${R(y0+j*lh)}" text-anchor="middle" dominant-baseline="central" style="font:${css};fill:${th.text}">${esc(t)}</text>`).join('')+'</g>';
+}
 function scene(o){
   // o: {screen,dark,tight,only:Set de ids de figuras}
   const maxR=computeGeom();const th=o.dark?TH.dark:TH.light;
@@ -390,19 +429,37 @@ function scene(o){
     if(!V){
       s+=`<rect x="0" y="${y}" width="${laneW}" height="${c.alto}" style="fill:${bgc};stroke:${th.laneLine};stroke-width:1"/>`;
       s+=`<g class="lh" data-l="${c.id}"><rect x="0" y="${y}" width="${HW}" height="${c.alto}" style="${hs}"/>`;
-      const lines=wrapF(c.nombre,HW-18,'600 13px '+FONT);const y0=y+c.alto/2-(lines.length-1)*8;
-      lines.forEach((t,j)=>{s+=`<text x="${HW/2}" y="${y0+j*16}" text-anchor="middle" dominant-baseline="central" style="font:600 13px ${FONT};fill:${th.text}">${esc(t)}</text>`});
+      s+=laneText(c,HW/2,y+c.alto/2,c.rot===90?c.alto-18:HW-18,th);
       s+='</g>';
       if(o.screen)s+=`<rect class="lr" data-lr="${c.id}" x="0" y="${y+c.alto-4}" width="${laneW}" height="8" style="fill:transparent"/>`;
     }else{
       s+=`<rect x="${y}" y="0" width="${c.alto}" height="${laneW}" style="fill:${bgc};stroke:${th.laneLine};stroke-width:1"/>`;
       s+=`<g class="lh" data-l="${c.id}"><rect x="${y}" y="0" width="${c.alto}" height="${HH}" style="${hs}"/>`;
-      const lines=wrapF(c.nombre,c.alto-18,'600 13px '+FONT);const y0=HH/2-(lines.length-1)*8;
-      lines.forEach((t,j)=>{s+=`<text x="${y+c.alto/2}" y="${y0+j*16}" text-anchor="middle" dominant-baseline="central" style="font:600 13px ${FONT};fill:${th.text}">${esc(t)}</text>`});
+      s+=laneText(c,y+c.alto/2,HH/2,c.rot===90?HH-18:c.alto-18,th);
       s+='</g>';
       if(o.screen)s+=`<rect class="lrv" data-lr="${c.id}" x="${y+c.alto-4}" y="0" width="8" height="${laneW}" style="fill:transparent"/>`;
     }
   });
+  // columnas (etapas)
+  if(!o.only&&(M.cols||[]).length){
+    const cg=colGeom(),hv=isV(),hs0=`fill:${th.laneH};stroke:${th.laneLine};stroke-width:1`;
+    cg.items.forEach((it,i)=>{
+      const c=it.c,sel=o.screen&&selC===c.id,hs=`fill:${th.laneH};stroke:${sel?th.accent:th.laneLine};stroke-width:${sel?3:1}`,len=it.a1-it.a0;
+      if(!hv){
+        if(i%2)s+=`<rect x="${it.a0}" y="${cg.t0}" width="${len}" height="${cg.t1-cg.t0}" style="fill:${th.text};fill-opacity:.05;pointer-events:none"/>`;
+        s+=`<path d="M${it.a0} ${cg.t0-COLH} V${cg.t1}" style="fill:none;stroke:${th.laneLine};stroke-width:1.5;stroke-dasharray:7 5;pointer-events:none"/>`;
+        s+=`<g class="lh" data-cl="${c.id}"><rect x="${it.a0}" y="${cg.t0-COLH}" width="${len}" height="${COLH}" style="${hs}"/>`+colText(c,it.a0+len/2,cg.t0-COLH/2,c.rot===90?COLH-12:len-18,th)+'</g>';
+        if(o.screen)s+=`<rect class="lrv" data-cr="${c.id}" x="${it.a1-4}" y="${cg.t0-COLH}" width="8" height="${COLH}" style="fill:transparent"/>`;
+      }else{
+        if(i%2)s+=`<rect x="${cg.t0}" y="${it.a0}" width="${cg.t1-cg.t0}" height="${len}" style="fill:${th.text};fill-opacity:.05;pointer-events:none"/>`;
+        s+=`<path d="M${-HW} ${it.a0} H${cg.t1}" style="fill:none;stroke:${th.laneLine};stroke-width:1.5;stroke-dasharray:7 5;pointer-events:none"/>`;
+        s+=`<g class="lh" data-cl="${c.id}"><rect x="${-HW}" y="${it.a0}" width="${HW}" height="${len}" style="${hs}"/>`+colText(c,-HW/2,it.a0+len/2,c.rot===90?len-18:HW-18,th)+'</g>';
+        if(o.screen)s+=`<rect class="lr" data-cr="${c.id}" x="${-HW}" y="${it.a1-4}" width="${HW}" height="8" style="fill:transparent"/>`;
+      }
+    });
+    const last=cg.items[cg.items.length-1];
+    if(last)s+=!hv?`<path d="M${last.a1} ${cg.t0-COLH} V${cg.t1}" style="fill:none;stroke:${th.laneLine};stroke-width:1.5;stroke-dasharray:7 5;pointer-events:none"/>`:`<path d="M${-HW} ${last.a1} H${cg.t1}" style="fill:none;stroke:${th.laneLine};stroke-width:1.5;stroke-dasharray:7 5;pointer-events:none"/>`;
+  }
   // conexiones
   let lbl='';
   for(const e of M.conexiones){
@@ -455,6 +512,7 @@ function scene(o){
   if(o.screen&&selE){const e=M.conexiones.find(x=>x.id===selE),pts=e&&RT[e.id];
     const mh=(x,y,vert,conv)=>vert?`<g class="eh" data-eh="${e.id}" data-ax="x"${conv?` data-conv="${conv}"`:''}><rect x="${R(x-9)}" y="${R(y-16)}" width="18" height="32" rx="9" style="fill:${th.accent};stroke:${th.white};stroke-width:2"/><path d="M${R(x-3)} ${R(y-5)}V${R(y+5)}M${R(x+3)} ${R(y-5)}V${R(y+5)}" style="stroke:#fff;stroke-width:1.6;fill:none"/></g>`
       :`<g class="eh y" data-eh="${e.id}" data-ax="y"${conv?` data-conv="${conv}"`:''}><rect x="${R(x-16)}" y="${R(y-9)}" width="32" height="18" rx="9" style="fill:${th.accent};stroke:${th.white};stroke-width:2"/><path d="M${R(x-5)} ${R(y-3)}H${R(x+5)}M${R(x-5)} ${R(y+3)}H${R(x+5)}" style="stroke:#fff;stroke-width:1.6;fill:none"/></g>`;
+    if(pts&&pts.length>=2)[[pts[0],'s'],[pts[pts.length-1],'t']].forEach(([q,w])=>{s+=`<circle class="ep" data-ep="${e.id}:${w}" cx="${R(q.x)}" cy="${R(q.y)}" r="7" style="fill:${th.white};stroke:${th.accent};stroke-width:3;cursor:grab"/>`});
     if(pts&&pts.length===4){const vert=Math.abs(pts[1].x-pts[2].x)<.5;s+=mh((pts[1].x+pts[2].x)/2,(pts[1].y+pts[2].y)/2,vert,null)}
     else if(pts&&pts.length===3){ // en «L»: se puede correr cada tramo; la línea pasa a «Z» y sigue unida a las figuras
       const firstV=Math.abs(pts[0].x-pts[1].x)<.5,v=firstV?[pts[0],pts[1]]:[pts[1],pts[2]],hh=firstV?[pts[1],pts[2]]:[pts[0],pts[1]];
@@ -472,6 +530,10 @@ function drawOverlay(){
   const th=isDark()?TH.dark:TH.light;let s='';
   if(ovState){
     if(ovState.band){const b=ovState.band;s+=`<rect x="${Math.min(b.x0,b.x1)}" y="${Math.min(b.y0,b.y1)}" width="${Math.abs(b.x1-b.x0)}" height="${Math.abs(b.y1-b.y0)}" style="fill:${th.accent};fill-opacity:.12;stroke:${th.accent};stroke-width:1"/>`}
+    if(ovState.ep){const q=ovState.ep;
+      s+=`<path d="M${q.fx} ${q.fy} L${q.x} ${q.y}" style="stroke:${th.accent};stroke-width:2.5;stroke-dasharray:6 4;fill:none"/>`;
+      if(q.tgt){const g=G[q.tgt.id];s+=`<rect x="${g.x-g.w/2-5}" y="${g.y-g.h/2-5}" width="${g.w+10}" height="${g.h+10}" rx="9" style="fill:none;stroke:${th.accent};stroke-width:3"/>`;
+        for(const k of ['l','r','t','b']){const pt=sidePt(g,k),on=k===q.tgt.side;s+=`<circle cx="${R(pt.x)}" cy="${R(pt.y)}" r="${on?9:5}" style="fill:${on?th.accent:th.white};stroke:${th.accent};stroke-width:2"/>`}}}
     if(ovState.link){const l=ovState.link;s+=`<path d="M${l.x0} ${l.y0} L${l.x1} ${l.y1}" style="stroke:${th.accent};stroke-width:2.5;stroke-dasharray:6 4;fill:none"/>`;
       if(l.target){const g=G[l.target];s+=`<rect x="${g.x-g.w/2-5}" y="${g.y-g.h/2-5}" width="${g.w+10}" height="${g.h+10}" rx="9" style="fill:none;stroke:${th.accent};stroke-width:3"/>`}}
   }
@@ -553,6 +615,7 @@ function bounds(){
   const maxR=computeGeom();let x0=0,y0=0,x1=laneW,y1=totalLaneH();if(isV()){x1=totalLaneH();y1=laneW}
   if(!M.calles.length){x0=1e9;y0=1e9;x1=-1e9;y1=-1e9;for(const id in G){const g=G[id];x0=Math.min(x0,g.x-g.w/2);y0=Math.min(y0,g.y-g.h/2);x1=Math.max(x1,g.x+g.w/2);y1=Math.max(y1,g.y+g.h/2)}if(x0>x1){x0=0;y0=0;x1=600;y1=300}}
   else if(isV()){x1=totalLaneH();y1=maxR+70}else x1=maxR+70;
+  if((M.cols||[]).length){const cg=colGeom();if(isV()){x0=Math.min(x0,-HW);y1=Math.max(y1,cg.end)}else{y0=Math.min(y0,cg.t0-COLH);x1=Math.max(x1,cg.end)}}
   return {x0,y0,x1,y1};
 }
 function fit(){
@@ -565,22 +628,31 @@ function fit(){
 /* ---------- modelo: serializar / leer ---------- */
 function serialize(){
   return {formato:'flujograma-v1',titulo:M.titulo,orientacion:isV()?'vertical':'horizontal',
-    calles:M.calles.map(c=>({id:c.id,nombre:c.nombre,alto:c.alto})),
+    calles:M.calles.map(c=>{const o={id:c.id,nombre:c.nombre,alto:c.alto};if(c.fs&&c.fs!==13)o.tam=c.fs;if(c.ff&&c.ff!=='std')o.fuente=c.ff;if(c.rot===90)o.giro=90;return o}),
+    ...((M.cols||[]).length?{columnas:M.cols.map(c=>{const o={id:c.id,nombre:c.nombre,ancho:c.ancho};if(c.fs&&c.fs!==13)o.tam=c.fs;if(c.ff&&c.ff!=='std')o.fuente=c.ff;if(c.rot===90)o.giro=90;return o})}:{}),
     figuras:M.figuras.map(n=>{const o={id:n.id,tipo:n.tipo,texto:n.texto,color:n.color,x:Math.round(n.x),y:Math.round(n.y)};if(n.calle)o.calle=n.calle;if(n.ancho)o.ancho=n.ancho;if(n.al&&n.al!=='c')o.alineacion=n.al==='l'?'izquierda':'derecha';if(n.fs&&n.fs!==14)o.tam=n.fs;if(n.ff&&n.ff!=='std')o.fuente=n.ff;if(n.b)o.negrita=true;if(n.i)o.cursiva=true;return o}),
-    conexiones:M.conexiones.map(e=>{const o={id:e.id,de:e.de,a:e.a,linea:e.linea,flechas:e.flechas};if(e.texto)o.texto=e.texto;if(e.forma&&e.forma!=='auto')o.forma=e.forma;if(e.off)o.desvio=Math.round(e.off);return o})};
+    conexiones:M.conexiones.map(e=>{const o={id:e.id,de:e.de,a:e.a,linea:e.linea,flechas:e.flechas};if(e.texto)o.texto=e.texto;if(e.forma&&e.forma!=='auto')o.forma=e.forma;if(e.off)o.desvio=Math.round(e.off);if(e.sd)o.ladoDe=e.sd;if(e.ed)o.ladoA=e.ed;return o})};
 }
 const TIPO_ALIAS={inicio:'inicio',start:'inicio',comienzo:'inicio',proceso:'proceso',process:'proceso',actividad:'proceso',tarea:'proceso',paso:'proceso',decision:'decision',condicion:'decision',pregunta:'decision',texto:'texto',text:'texto',nota:'texto',comentario:'texto',fin:'fin',documento:'documento',doc:'documento',formulario:'documento',informe:'documento',subproceso:'subproceso',subrutina:'subproceso','proceso predefinido':'subproceso',datos:'datos','base de datos':'datos',basededatos:'datos',bd:'datos',database:'datos',sistema:'datos',archivo:'datos',end:'fin',termino:'fin',final:'fin',stop:'fin',plazo:'plazocal',retraso:'plazocal',espera:'plazocal',demora:'plazocal',vencimiento:'plazocal',delay:'plazocal',fecha:'plazocal',conector:'conector',conexion:'conector',enlace:'conector',empalme:'conector',circulo:'conector',connector:'conector',calendario:'plazocal',plazocal:'plazocal','fecha limite':'plazocal',fechalimite:'plazocal'};
 function fromData(d,warn){
   warn=warn||[];
   if(!d||typeof d!=='object')throw new Error('El contenido no es un flujograma válido.');
   if(!Array.isArray(d.figuras))throw new Error('Falta la lista "figuras".');
-  const m={titulo:String(d.titulo||'Flujograma sin nombre').slice(0,120),orient:/^v/.test(norm(d.orientacion))?'v':'h',calles:[],figuras:[],conexiones:[]};
+  const m={titulo:String(d.titulo||'Flujograma sin nombre').slice(0,120),orient:/^v/.test(norm(d.orientacion))?'v':'h',calles:[],cols:[],figuras:[],conexiones:[]};
+  {const usedC=new Set();(Array.isArray(d.columnas)?d.columnas:Array.isArray(d.etapas)?d.etapas:Array.isArray(d.fases)?d.fases:[]).forEach((c,i)=>{
+    if(typeof c==='string')c={nombre:c};
+    const id=c.id&&!usedC.has(String(c.id))?String(c.id):rid('k',usedC);usedC.add(id);
+    const L={id,nombre:String(c.nombre||c.titulo||'Columna '+(i+1)).slice(0,60),ancho:Math.max(CALLE_MIN,Math.min(CALLE_MAX,Number(c.ancho)||STEP))};
+    const tz=Math.round(Number(c.tam));if(tz>=8&&tz<=40&&tz!==13)L.fs=tz;if(FUENTES[c.fuente]&&c.fuente!=='std')L.ff=c.fuente;if(Number(c.giro)===90)L.rot=90;
+    m.cols.push(L)})}
   const V=m.orient==='v';
   const usedL=new Set();
   (Array.isArray(d.calles)?d.calles:[]).forEach((c,i)=>{
     if(typeof c==='string')c={nombre:c};
     let id=c.id&&!usedL.has(String(c.id))?String(c.id):rid('c',usedL);usedL.add(id);
-    m.calles.push({id,nombre:String(c.nombre||c.titulo||'Calle '+(i+1)).slice(0,60),alto:Math.max(CALLE_MIN,Math.min(CALLE_MAX,Number(c.alto)||(V?230:170)))});
+    const L={id,nombre:String(c.nombre||c.titulo||'Calle '+(i+1)).slice(0,60),alto:Math.max(CALLE_MIN,Math.min(CALLE_MAX,Number(c.alto)||(V?230:170)))};
+    {const tz=Math.round(Number(c.tam));if(tz>=8&&tz<=40&&tz!==13)L.fs=tz;if(FUENTES[c.fuente]&&c.fuente!=='std')L.ff=c.fuente;if(Number(c.giro)===90)L.rot=90}
+    m.calles.push(L);
   });
   const laneBy=v=>{if(v==null||v==='')return null;let c=m.calles.find(c=>c.id===String(v));if(!c)c=m.calles.find(c=>norm(c.nombre)===norm(v));if(!c&&Number.isInteger(+v)&&m.calles[+v-1])c=m.calles[+v-1];return c||null};
   const usedN=new Set();
@@ -618,7 +690,8 @@ function fromData(d,warn){
     m.conexiones.push({id,de,a,texto:c.texto?String(c.texto).slice(0,60):'',
       linea:['punteada','discontinua','dashed','punteado'].includes(ln)?'punteada':'continua',
       flechas:['ambas','ambos','doble','dos','<->','both'].includes(fl)?'ambas':['ninguna','sin','no','none','-','ninguno'].includes(fl)?'ninguna':'fin',
-      forma:['hvh','vhv','lhv','lvh'].includes(norm(c.forma))?norm(c.forma):'auto',off:Number.isFinite(+c.desvio)?Math.max(-3000,Math.min(3000,+c.desvio)):0});
+      forma:['hvh','vhv','lhv','lvh'].includes(norm(c.forma))?norm(c.forma):'auto',off:Number.isFinite(+c.desvio)?Math.max(-3000,Math.min(3000,+c.desvio)):0,
+      ...(['l','r','t','b'].includes(c.ladoDe)?{sd:c.ladoDe}:{}),...(['l','r','t','b'].includes(c.ladoA)?{ed:c.ladoA}:{})});
   });
   return m;
 }
@@ -644,7 +717,7 @@ function changed(){
 function restore(i){
   hi=i;M=fromData(JSON.parse(hist[hi]));
   const ids=new Set(M.figuras.map(n=>n.id));selN=new Set([...selN].filter(x=>ids.has(x)));
-  if(selE&&!M.conexiones.find(e=>e.id===selE))selE=null;if(selL&&!M.calles.find(c=>c.id===selL))selL=null;
+  if(selE&&!M.conexiones.find(e=>e.id===selE))selE=null;if(selL&&!M.calles.find(c=>c.id===selL))selL=null;if(selC&&!(M.cols||[]).find(c=>c.id===selC))selC=null;
   $('titulo').value=M.titulo;updUndo();scheduleSave();refresh();
 }
 const undo=()=>{if(hi>0){closeEditor(false);restore(hi-1)}};
@@ -683,12 +756,12 @@ async function doSave(){
 }
 function loadModel(m,id,keepView){
   closeEditor(false);M=m;flowId=id||('f'+Date.now().toString(36)+Math.random().toString(36).slice(2,5));
-  selN=new Set();selE=null;selL=null;$('titulo').value=M.titulo;resetHist();refresh();if(!keepView)fit();
+  selN=new Set();selE=null;selL=null;selC=null;$('titulo').value=M.titulo;resetHist();refresh();if(!keepView)fit();
   try{localStorage.setItem('flujograma-ultimo',flowId)}catch(e){}
 }
 
 /* ---------- selección y barra contextual ---------- */
-function clearSel(){selN=new Set();selE=null;selL=null}
+function clearSel(){selN=new Set();selE=null;selL=null;selC=null}
 let cinta='marino',fmtClip=null;try{cinta=localStorage.getItem('flujograma_cinta')||'marino'}catch(e){}
 const CINTAS={marino:['Azul marino','#14213D'],pizarra:['Azul pizarra','#DCE6F3'],hielo:['Azul hielo','#EAF1FB'],crema:['Crema (clásico)','#FFFCF7']};
 function aplicarCinta(){const r=document.documentElement;if(cinta==='crema'||!CINTAS[cinta]||isDark())r.removeAttribute('data-cinta');else r.setAttribute('data-cinta',cinta)}
@@ -721,14 +794,17 @@ function renderBar(){
       h+=`<span class="lbl">Línea</span><button data-a="linea:continua" class="${e.linea==='continua'?'on':''}">Continua</button><button data-a="linea:punteada" class="${e.linea==='punteada'?'on':''}">Punteada</button><span class="sep"></span>`;
       h+=`<span class="lbl">Flechas</span><button data-a="flechas:fin" class="${e.flechas==='fin'?'on':''}" title="Flecha hacia el final">→</button><button data-a="flechas:ambas" class="${e.flechas==='ambas'?'on':''}" title="Flechas en ambos sentidos">↔</button><button data-a="flechas:ninguna" class="${e.flechas==='ninguna'?'on':''}" title="Sin flechas">—</button><span class="sep"></span>`;
       h+=`<span class="lbl">Recorrido</span><select id="b-forma" aria-label="Forma del recorrido"><option value="auto"${(!e.forma||e.forma==='auto')?' selected':''}>Automático</option><option value="hvh"${e.forma==='hvh'?' selected':''}>Z horizontal</option><option value="vhv"${e.forma==='vhv'?' selected':''}>Z vertical</option><option value="lhv"${e.forma==='lhv'?' selected':''}>L horizontal primero</option><option value="lvh"${e.forma==='lvh'?' selected':''}>L vertical primero</option></select>`;
-      h+=`<button data-a="enderezar" title="Vuelve el tramo movido a su lugar"${e.off?'':' disabled'}>Centrar tramo</button><span class="sep"></span>`;
+      h+=`<button data-a="enderezar" title="Vuelve el tramo movido a su lugar"${e.off?'':' disabled'}>Centrar tramo</button><button data-a="lados" title="Los extremos vuelven a elegir su lado solos"${(e.sd||e.ed)?'':' disabled'}>Lados automáticos</button><span class="sep"></span>`;
       h+='<button data-a="etq">Texto (Sí / No…)</button><button data-a="inv">Invertir</button><button class="danger" data-a="del">Eliminar</button>';
     }
+  }else if(selC&&(M.cols||[]).find(c=>c.id===selC)){
+    const c=M.cols.find(c=>c.id===selC),i=M.cols.indexOf(c),V=isV();
+    h+=`<span class="lbl"><b>Columna</b></span><button data-a="crename">Renombrar</button><button data-a="cup" ${i===0?'disabled':''}>${V?'↑ Antes':'← Antes'}</button><button data-a="cdown" ${i===M.cols.length-1?'disabled':''}>${V?'↓ Después':'→ Después'}</button><button data-a="cbig">Más ancha</button><button data-a="csmall">Más angosta</button><button data-a="cancho" title="Escribir el ancho exacto">Ancho…</button><span class="sep"></span><span class="lbl">Nombre</span><select id="b-cfs" aria-label="Tamaño del nombre">${TAMS.concat([13]).sort((p,q)=>p-q).filter((v,k,ar)=>ar.indexOf(v)===k).map(t=>`<option value="${t}"${(c.fs||13)===t?' selected':''}>${t}</option>`).join('')}</select><select id="b-cff" aria-label="Letra del nombre">${Object.keys(FUENTES).map(k=>`<option value="${k}" style="font-family:${FUENTES[k].f.replace(/"/g,'&quot;')}"${(c.ff||'std')===k?' selected':''}>${FUENTES[k].n}</option>`).join('')}</select><button data-a="crot:0" title="Nombre horizontal" class="${c.rot===90?'':'on'}">0°</button><button data-a="crot:90" title="Nombre girado 90°" class="${c.rot===90?'on':''}">90°</button><span class="sep"></span><button class="danger" data-a="cdel">Eliminar</button>`;
   }else if(selL){
     const i=M.calles.findIndex(c=>c.id===selL);
-    if(i>=0)h+=`<span class="lbl">Calle</span><button data-a="lrename">Renombrar</button><button data-a="lup" ${i===0?'disabled':''}>↑ Subir</button><button data-a="ldown" ${i===M.calles.length-1?'disabled':''}>↓ Bajar</button><button data-a="lbig">Más alta</button><button data-a="lsmall">Más baja</button><button data-a="lalto" title="Escribir el alto exacto">Alto…</button><button class="danger" data-a="ldel">Eliminar</button>`;
+    if(i>=0)h+=`<span class="lbl">Calle</span><button data-a="lrename">Renombrar</button><button data-a="lup" ${i===0?'disabled':''}>↑ Subir</button><button data-a="ldown" ${i===M.calles.length-1?'disabled':''}>↓ Bajar</button><button data-a="lbig">Más alta</button><button data-a="lsmall">Más baja</button><button data-a="lalto" title="Escribir el alto exacto">Alto…</button><span class="sep"></span><span class="lbl">Nombre</span><select id="b-lfs" aria-label="Tamaño del nombre">${TAMS.concat([13]).sort((p,q)=>p-q).filter((v,k,ar)=>ar.indexOf(v)===k).map(t=>`<option value="${t}"${(M.calles[i].fs||13)===t?' selected':''}>${t}</option>`).join('')}</select><select id="b-lff" aria-label="Letra del nombre">${Object.keys(FUENTES).map(k=>`<option value="${k}" style="font-family:${FUENTES[k].f.replace(/"/g,'&quot;')}"${(M.calles[i].ff||'std')===k?' selected':''}>${FUENTES[k].n}</option>`).join('')}</select><button data-a="lrot:0" title="Nombre horizontal" class="${M.calles[i].rot===90?'':'on'}">0°</button><button data-a="lrot:90" title="Nombre girado 90°" class="${M.calles[i].rot===90?'on':''}">90°</button><span class="sep"></span><button class="danger" data-a="ldel">Eliminar</button>`;
   }
-  b.innerHTML=h||'<span class="vacio">Selecciona una figura, una línea o una calle para editarla aquí.</span>';
+  b.innerHTML=h||'<span class="vacio">Selecciona una figura, línea, calle o columna para editarla aquí.</span>';
 }
 $('bar').addEventListener('click',e=>{
   const bt=e.target.closest('[data-a]');if(!bt)return;
@@ -745,9 +821,17 @@ $('bar').addEventListener('click',e=>{
   else if(/^(aizq|acx|ader|asup|acy|ainf|dh|dv)$/.test(a))alinear(a);
   else if(a==='cfmt'){const n=M.figuras.find(n=>selN.has(n.id));if(n){fmtClip={al:n.al,fs:n.fs,ff:n.ff,b:n.b,i:n.i};renderBar();toast('Formato copiado. Selecciona otras figuras y pulsa «Pegar formato».')}}
   else if(a==='pfmt'){if(fmtClip){M.figuras.forEach(n=>{if(selN.has(n.id))['al','fs','ff','b','i'].forEach(k=>{if(fmtClip[k]===undefined)delete n[k];else n[k]=fmtClip[k]})});changed()}}
+  else if(a==='lados'){const x=M.conexiones.find(x=>x.id===selE);if(x){delete x.sd;delete x.ed;changed()}}
   else if(a==='enderezar'){const x=M.conexiones.find(x=>x.id===selE);if(x){x.off=0;changed()}}
+  else if(a==='crename')openEditor('col',selC);
+  else if(a==='cup')moveCol(selC,-1);else if(a==='cdown')moveCol(selC,1);
+  else if(a==='cbig'||a==='csmall'){const c=M.cols.find(c=>c.id===selC);if(c){c.ancho=Math.max(CALLE_MIN,Math.min(CALLE_MAX,c.ancho+(a==='cbig'?40:-40)));changed()}}
+  else if(a==='cancho'){const c=M.cols.find(c=>c.id===selC);if(c)anchoCol(c)}
+  else if(a==='crot'){const c=M.cols.find(c=>c.id===selC);if(c){if(v==='90')c.rot=90;else delete c.rot;changed()}}
+  else if(a==='cdel')delCol(selC);
+  else if(a==='lrot'){const c=M.calles.find(c=>c.id===selL);if(c){if(v==='90')c.rot=90;else delete c.rot;changed()}}
   else if(a==='lalto'){const c=M.calles.find(c=>c.id===selL);if(c)altoCalle(c)}
-  else if(a==='inv'){const x=M.conexiones.find(x=>x.id===selE);if(x){[x.de,x.a]=[x.a,x.de];changed()}}
+  else if(a==='inv'){const x=M.conexiones.find(x=>x.id===selE);if(x){[x.de,x.a]=[x.a,x.de];[x.sd,x.ed]=[x.ed,x.sd];if(!x.sd)delete x.sd;if(!x.ed)delete x.ed;changed()}}
   else if(a==='lrename')openEditor('lane',selL);
   else if(a==='lup')moveLane(selL,-1);else if(a==='ldown')moveLane(selL,1);
   else if(a==='lbig'||a==='lsmall'){const c=M.calles.find(c=>c.id===selL);if(c){c.alto=Math.max(CALLE_MIN,Math.min(CALLE_MAX,c.alto+(a==='lbig'?40:-40)));changed()}}
@@ -756,6 +840,10 @@ $('bar').addEventListener('click',e=>{
 $('bar').addEventListener('change',e=>{
   if(e.target.id==='b-fs'&&e.target.value){const v=+e.target.value;M.figuras.forEach(n=>{if(selN.has(n.id)){if(v===14)delete n.fs;else n.fs=v}});changed();return}
   if(e.target.id==='b-ff'&&e.target.value){const v=e.target.value;M.figuras.forEach(n=>{if(selN.has(n.id)){if(v==='std')delete n.ff;else n.ff=v}});changed();return}
+  if(e.target.id==='b-cfs'){const c=M.cols.find(c=>c.id===selC);if(c){const v=+e.target.value;if(v===13)delete c.fs;else c.fs=v;changed()}return}
+  if(e.target.id==='b-cff'){const c=M.cols.find(c=>c.id===selC);if(c){const v=e.target.value;if(v==='std')delete c.ff;else c.ff=v;changed()}return}
+  if(e.target.id==='b-lfs'){const c=M.calles.find(c=>c.id===selL);if(c){const v=+e.target.value;if(v===13)delete c.fs;else c.fs=v;changed()}return}
+  if(e.target.id==='b-lff'){const c=M.calles.find(c=>c.id===selL);if(c){const v=e.target.value;if(v==='std')delete c.ff;else c.ff=v;changed()}return}
   if(e.target.id==='b-forma'){const x=M.conexiones.find(x=>x.id===selE);if(x){x.forma=e.target.value;x.off=0;changed()}return}
   if(e.target.id==='b-tipo'&&e.target.value){
     M.figuras.forEach(n=>{if(selN.has(n.id)){if(n.color===TIPOS[n.tipo].color)n.color=TIPOS[e.target.value].color;n.tipo=e.target.value}});changed();
@@ -837,7 +925,7 @@ function copySel(){
 }
 function pasteClip(){
   if(!clip||!clip.f.length)return;
-  const map={},used=new Set(M.figuras.map(n=>n.id));selN=new Set();selE=null;selL=null;
+  const map={},used=new Set(M.figuras.map(n=>n.id));selN=new Set();selE=null;selL=null;selC=null;
   clip.f.forEach(n=>{const id=rid('n',used);used.add(id);map[n.id]=id;const c=M.calles.find(c=>c.id===n.calle)||M.calles[0];
     const m={...n,id,x:n.x+30,y:n.y+30,calle:c?c.id:null};if(c){if(isV())m.x=Math.min(m.x,c.alto-20);else m.y=Math.min(m.y,c.alto-20)}M.figuras.push(m);selN.add(id)});
   const ue=new Set(M.conexiones.map(e=>e.id));
@@ -861,6 +949,19 @@ function addLane(){
     M.figuras.forEach(n=>{const z=nodeSize(n);n.calle=c.id;if(V){n.x=n.x-top+40;n.y=Math.max(n.y,HH+z.h/2+10)}else{n.y=n.y-top+40;n.x=Math.max(n.x,HW+z.w/2+10)}});
   }
   M.calles.push(c);clearSel();selL=c.id;changed();openEditor('lane',c.id);
+}
+function addCol(){
+  M.cols=M.cols||[];const used=new Set(M.cols.map(c=>c.id));
+  const c={id:rid('k',used),nombre:'Columna '+(M.cols.length+1),ancho:STEP};
+  M.cols.push(c);clearSel();selC=c.id;changed();openEditor('col',c.id);
+}
+function delCol(id){const i=(M.cols||[]).findIndex(c=>c.id===id);if(i<0)return;M.cols.splice(i,1);selC=null;changed();toast('Columna eliminada. Las figuras no se movieron. Puedes deshacer con Ctrl+Z.')}
+function moveCol(id,dir){const i=M.cols.findIndex(c=>c.id===id),j=i+dir;if(i<0||j<0||j>=M.cols.length)return;[M.cols[i],M.cols[j]]=[M.cols[j],M.cols[i]];changed()}
+function anchoCol(c){
+  openModal('Ancho de la columna',`<p>Escribe el ancho en píxeles (de ${CALLE_MIN} a ${CALLE_MAX}). Hoy: <b>${c.ancho}</b>.</p><input id="m-ancho" type="number" min="${CALLE_MIN}" max="${CALLE_MAX}" step="10" value="${c.ancho}" style="font-size:16px;padding:8px;border:1px solid var(--line);border-radius:10px;width:140px;background:var(--btn)">`,'<button id="m-c">Cancelar</button><button id="m-ok" class="primary">Aplicar</button>');
+  $('m-c').onclick=closeModal;
+  $('m-ok').onclick=()=>{const v=Math.round(+$('m-ancho').value);if(!(v>=CALLE_MIN&&v<=CALLE_MAX)){toast(`Debe estar entre ${CALLE_MIN} y ${CALLE_MAX}.`);return}c.ancho=v;closeModal();changed()};
+  $('m-ancho').focus();$('m-ancho').select();
 }
 function moveLane(id,dir){
   const i=M.calles.findIndex(c=>c.id===id),j=i+dir;if(i<0||j<0||j>=M.calles.length)return;
@@ -887,6 +988,7 @@ function openEditor(kind,id){
   const ed=$('ed');let x,y,w,h,val,multi=false;
   if(kind==='node'){const g=G[id],n=M.figuras.find(n=>n.id===id);if(!g)return;w=Math.max(g.w,150);h=Math.max(g.h,60);x=g.x-w/2;y=g.y-h/2;val=n.texto;multi=true}
   else if(kind==='edge'){const e=M.conexiones.find(e=>e.id===id);if(!e)return;const p=labelPos(RT[e.id]||route(G[e.de],G[e.a]));w=130;h=34;x=p.x-w/2;y=p.y-h/2;val=e.texto||''}
+  else if(kind==='col'){const it=colGeom().items.find(i=>i.c.id===id);if(!it)return;const cg=colGeom();if(isV()){w=HW;h=40;x=-HW;y=it.a0+(it.a1-it.a0)/2-20}else{w=it.a1-it.a0;h=40;x=it.a0;y=cg.t0-COLH}val=it.c.nombre}
   else{const c=M.calles.find(c=>c.id===id);if(!c)return;if(isV()){w=c.alto;h=40;x=LT[id];y=(HH-40)/2}else{w=HW;h=40;x=0;y=LT[id]+c.alto/2-20}val=c.nombre}
   ed.style.left=(view.tx+x*view.k)+'px';ed.style.top=(view.ty+y*view.k)+'px';ed.style.width=(w*view.k)+'px';ed.style.height=(h*view.k)+'px';
   ed.innerHTML=multi?'<textarea id="ed-in" aria-label="Texto de la figura"></textarea>':'<input id="ed-in" type="text" aria-label="Texto">';
@@ -909,6 +1011,7 @@ function closeEditor(commit){
   let ch=false;
   if(st.kind==='node'){const n=M.figuras.find(n=>n.id===st.id);if(n&&n.texto!==v.slice(0,400)){n.texto=v.slice(0,400);ch=true}}
   else if(st.kind==='edge'){const e=M.conexiones.find(e=>e.id===st.id);if(e&&(e.texto||'')!==v.trim().slice(0,60)){e.texto=v.trim().slice(0,60);ch=true}}
+  else if(st.kind==='col'){const c=(M.cols||[]).find(c=>c.id===st.id);if(c&&v.trim()&&c.nombre!==v.trim().slice(0,60)){c.nombre=v.trim().slice(0,60);ch=true}}
   else{const c=M.calles.find(c=>c.id===st.id);if(c&&v.trim()&&c.nombre!==v.trim().slice(0,60)){c.nombre=v.trim().slice(0,60);ch=true}}
   if(ch)changed();else refresh();
   $('cv').focus({preventScroll:true});
@@ -928,10 +1031,10 @@ sv.addEventListener('pointerdown',e=>{
     tG={mode:'pinch',c:tCtr()};e.stopImmediatePropagation();e.preventDefault();try{sv.setPointerCapture(e.pointerId)}catch(_){}return;
   }
   if(tPtr.size>2){e.stopImmediatePropagation();return}
-  if(!e.target.closest('[data-h],[data-n],[data-e],[data-lr],[data-eh]')){
+  if(!e.target.closest('[data-h],[data-n],[data-e],[data-lr],[data-eh],[data-ep],[data-cr]')){
     if(edState)closeEditor(true);
-    const lt=e.target.closest('[data-l]');
-    tG={mode:'pan',x:e.clientX,y:e.clientY,tx:view.tx,ty:view.ty,moved:false,lane:lt?lt.dataset.l:null};
+    const lt=e.target.closest('[data-l],[data-cl]');
+    tG={mode:'pan',x:e.clientX,y:e.clientY,tx:view.tx,ty:view.ty,moved:false,lane:lt?lt.dataset.l:null,col:lt?lt.dataset.cl:null};
     e.stopImmediatePropagation();e.preventDefault();try{sv.setPointerCapture(e.pointerId)}catch(_){}
   }
 },true);
@@ -954,7 +1057,8 @@ function tEnd(e){
   if(!tG)return;e.stopImmediatePropagation();
   if(tG.mode==='pan'&&!tG.moved){
     if(tG.lane){const now=Date.now(),dbl=tLane.id===tG.lane&&now-tLane.t<380;tLane={id:dbl?null:tG.lane,t:now};clearSel();selL=tG.lane;refresh();if(dbl)openEditor('lane',tG.lane)}
-    else if(selN.size||selE||selL){clearSel();refresh()}
+    else if(tG.col){clearSel();selC=tG.col;refresh()}
+    else if(selN.size||selE||selL||selC){clearSel();refresh()}
   }
   if(tG.mode==='pinch'&&tPtr.size>0)return;
   tG=null;
@@ -966,11 +1070,16 @@ sv.addEventListener('pointerdown',e=>{
   if(e.button===1||(e.button===0&&spaceDown)){drag={mode:'pan',x:e.clientX,y:e.clientY,tx:view.tx,ty:view.ty};sv.setPointerCapture(e.pointerId);e.preventDefault();return}
   if(e.button!==0)return;
   computeGeom();
-  const p=toWorld(e),t=e.target.closest('[data-h],[data-n],[data-e],[data-l],[data-lr],[data-eh]');
+  const p=toWorld(e),t=e.target.closest('[data-h],[data-n],[data-e],[data-l],[data-cl],[data-cr],[data-lr],[data-eh],[data-ep]');
   const now=Date.now();
   const key=t?(t.dataset.eh?'x'+t.dataset.eh:t.dataset.n?'n'+t.dataset.n:t.dataset.e?'e'+t.dataset.e:t.dataset.l?'l'+t.dataset.l:null):null;
   const isDbl=key&&last.key===key&&now-last.t<380&&Math.hypot(e.clientX-last.x,e.clientY-last.y)<6;
   last={key:isDbl?null:key,t:now,x:e.clientX,y:e.clientY};
+  if(t&&t.dataset.ep){
+    const [eid,w]=t.dataset.ep.split(':'),ed=M.conexiones.find(x=>x.id===eid);if(!ed)return;
+    const pts=RT[eid],fx=w==='s'?pts[pts.length-1]:pts[0];
+    drag={mode:'ep',id:eid,end:w,fx:fx.x,fy:fx.y,moved:false,p0:p};sv.setPointerCapture(e.pointerId);e.preventDefault();return;
+  }
   if(t&&t.dataset.eh){
     const ed=M.conexiones.find(x=>x.id===t.dataset.eh);if(!ed)return;
     if(isDbl){ed.off=0;changed();e.preventDefault();return}
@@ -984,7 +1093,7 @@ sv.addEventListener('pointerdown',e=>{
   if(t&&t.dataset.n){
     const id=t.dataset.n;
     if(isDbl){clearSel();selN.add(id);refresh();openEditor('node',id);e.preventDefault();return}
-    if(e.shiftKey){selN.has(id)?selN.delete(id):selN.add(id);selE=null;selL=null;refresh();if(!selN.has(id))return}
+    if(e.shiftKey){selN.has(id)?selN.delete(id):selN.add(id);selE=null;selL=null;selC=null;refresh();if(!selN.has(id))return}
     else if(!selN.has(id)){clearSel();selN.add(id);refresh()}
     const orig=new Map();selN.forEach(i=>{const n=M.figuras.find(n=>n.id===i);orig.set(i,{ax:G[i].x,ay:G[i].y,x:n.x,y:n.y})});
     drag={mode:'move',p0:p,cx:e.clientX,cy:e.clientY,orig,anchor:id,moved:false,wasSel:true};sv.setPointerCapture(e.pointerId);return;
@@ -992,6 +1101,14 @@ sv.addEventListener('pointerdown',e=>{
   if(t&&t.dataset.e){
     const id=t.dataset.e;if(isDbl){selE=id;selN=new Set();selL=null;refresh();openEditor('edge',id);return}
     clearSel();selE=id;refresh();return;
+  }
+  if(t&&t.dataset.cr){
+    const c=M.cols.find(c=>c.id===t.dataset.cr);if(!c)return;clearSel();selC=c.id;refresh();
+    drag={mode:'cr',id:c.id,y0:isV()?p.y:p.x,w0:c.ancho,moved:false};sv.setPointerCapture(e.pointerId);return;
+  }
+  if(t&&t.dataset.cl){
+    const id=t.dataset.cl;if(isDbl){clearSel();selC=id;refresh();openEditor('col',id);return}
+    clearSel();selC=id;refresh();return;
   }
   if(t&&t.dataset.l){
     const id=t.dataset.l;if(isDbl){clearSel();selL=id;refresh();openEditor('lane',id);return}
@@ -1002,7 +1119,7 @@ sv.addEventListener('pointerdown',e=>{
     drag={mode:'lr',id:c.id,y0:isV()?p.x:p.y,h0:c.alto,moved:false};sv.setPointerCapture(e.pointerId);return;
   }
   // fondo: selección por recuadro
-  if(!e.shiftKey&&(selN.size||selE||selL)){clearSel();refresh()}
+  if(!e.shiftKey&&(selN.size||selE||selL||selC)){clearSel();refresh()}
   drag={mode:'band',p0:p,add:e.shiftKey,moved:false};ovState={band:{x0:p.x,y0:p.y,x1:p.x,y1:p.y}};sv.setPointerCapture(e.pointerId);
 });
 sv.addEventListener('pointermove',e=>{
@@ -1042,19 +1159,32 @@ sv.addEventListener('pointermove',e=>{
     if(no!==(ed.off||0)||drag.moved){ed.off=no;drag.moved=true;render()}return}
   if(drag.mode==='band'){drag.moved=true;ovState.band.x1=p.x;ovState.band.y1=p.y;drawOverlay();return}
   if(drag.mode==='link'){const tgt=nodeAt(p,drag.from);ovState.link.x1=p.x;ovState.link.y1=p.y;ovState.link.target=tgt;drawOverlay();return}
+  if(drag.mode==='ep'){const ed=M.conexiones.find(x=>x.id===drag.id);if(!ed)return;
+    if(!drag.moved&&Math.hypot(p.x-drag.p0.x,p.y-drag.p0.y)<4)return;drag.moved=true;
+    const other=drag.end==='s'?ed.a:ed.de;let tgt=null;const id=nodeAt(p,other);
+    if(id){const g=G[id];let bs=null,bd=1e9;for(const k of ['l','r','t','b']){const pt=sidePt(g,k),d=Math.hypot(pt.x-p.x,pt.y-p.y);if(d<bd){bd=d;bs=k}}tgt={id,side:bs}}
+    ovState={ep:{fx:drag.fx,fy:drag.fy,x:p.x,y:p.y,tgt}};drag.tgt=tgt;drawOverlay();return}
+  if(drag.mode==='cr'){const c=M.cols.find(c=>c.id===drag.id);if(!c)return;const nw=Math.max(CALLE_MIN,Math.min(CALLE_MAX,snapG(drag.w0+(isV()?p.y:p.x)-drag.y0)));if(nw!==c.ancho){c.ancho=nw;drag.moved=true;render()}return}
   if(drag.mode==='lr'){const c=M.calles.find(c=>c.id===drag.id);const nh=Math.max(CALLE_MIN,Math.min(CALLE_MAX,snapG(drag.h0+(isV()?p.x:p.y)-drag.y0)));if(nh!==c.alto){c.alto=nh;drag.moved=true;render()}return}
 });
 function endDrag(e){
   if(!drag)return;const d=drag;drag=null;const ov=ovState;ovState=null;
   try{sv.releasePointerCapture(e.pointerId)}catch(_){}
   if(d.mode==='move'){if(d.moved)changed();else{if(!e.shiftKey&&selN.size>1){clearSel();selN.add(d.anchor)}refresh()}return}
-  if(d.mode==='lr'){if(d.moved)changed();else drawOverlay();return}
+  if(d.mode==='ep'){const ed=M.conexiones.find(x=>x.id===d.id);
+    if(d.moved&&d.tgt&&ed){const t=d.tgt;
+      if(d.end==='s'){ed.de=t.id;ed.sd=t.side}else{ed.a=t.id;ed.ed=t.side}
+      if(ed.de===ed.a){toast('Una línea no puede unir una figura consigo misma.');refresh();return}
+      ed.off=0;changed()}
+    else{drawOverlay();if(d.moved)toast('Suelta el extremo sobre una figura.')}
+    return}
+  if(d.mode==='lr'||d.mode==='cr'){if(d.moved)changed();else drawOverlay();return}
   if(d.mode==='eh'){if(d.moved)changed();else drawOverlay();return}
   if(d.mode==='band'){
     const b=ov&&ov.band;
     if(b&&(Math.abs(b.x1-b.x0)>4||Math.abs(b.y1-b.y0)>4)){
       const x0=Math.min(b.x0,b.x1),x1=Math.max(b.x0,b.x1),y0=Math.min(b.y0,b.y1),y1=Math.max(b.y0,b.y1);
-      if(!d.add)selN=new Set();selE=null;selL=null;
+      if(!d.add)selN=new Set();selE=null;selL=null;selC=null;
       M.figuras.forEach(n=>{const g=G[n.id];if(g.x+g.w/2>=x0&&g.x-g.w/2<=x1&&g.y+g.h/2>=y0&&g.y-g.h/2<=y1)selN.add(n.id)});
     }
     refresh();return;
@@ -1096,10 +1226,10 @@ document.addEventListener('keydown',e=>{
   else if(mod&&k==='x'){copySel();delSel()}
   else if(mod&&k==='d'){e.preventDefault();copySel();pasteClip()}
   else if(mod&&k==='s'){e.preventDefault();saveJSON()}
-  else if(k==='delete'||k==='backspace'){e.preventDefault();delSel();if(selL)delLane(selL)}
+  else if(k==='delete'||k==='backspace'){e.preventDefault();delSel();if(selL)delLane(selL);if(selC)delCol(selC)}
   else if(k==='escape'){clearSel();refresh()}
   else if(k==='enter'&&selN.size===1){openEditor('node',[...selN][0]);e.preventDefault()}
-  else if(k==='f2'&&selL)openEditor('lane',selL);
+  else if(k==='f2'&&selL)openEditor('lane',selL);else if(k==='f2'&&selC)openEditor('col',selC);
   else if(k.startsWith('arrow')&&selN.size){
     e.preventDefault();const s=e.shiftKey?1:GRID,dx=k==='arrowleft'?-s:k==='arrowright'?s:0,dy=k==='arrowup'?-s:k==='arrowdown'?s:0;
     computeGeom();M.figuras.forEach(n=>{if(selN.has(n.id)){n.x+=dx;n.y+=dy}});changed();
@@ -1306,7 +1436,7 @@ async function openLib(){
   }catch(e){body.innerHTML='<p>No pude leer tus flujogramas guardados. Intenta de nuevo o usa Guardar archivo.</p>'}
 }
 $('b-lib').onclick=openLib;
-function blank(){return {titulo:'Flujograma nuevo',calles:[{id:'c1',nombre:'Calle 1',alto:170}],figuras:[],conexiones:[]}}
+function blank(){return {titulo:'Flujograma nuevo',cols:[],calles:[{id:'c1',nombre:'Calle 1',alto:170}],figuras:[],conexiones:[]}}
 function newFlow(){if(userTouched)doSave();loadModel(blank(),null);userTouched=true;scheduleSave();$('tip').hidden=false}
 $('b-nuevo').onclick=newFlow;
 
@@ -1339,7 +1469,7 @@ const SPEC=`FORMATO «flujograma-v1» (JSON). Entrega SOLO el JSON, sin explicac
 }
 REGLAS
 - "orientacion": horizontal (calles como filas, el flujo va de izquierda a derecha) o vertical (calles como columnas, el flujo va de arriba hacia abajo). Por defecto horizontal.
-- "calles": opcional (0, 1 o varias; de arriba hacia abajo si son horizontales, de izquierda a derecha si son verticales). "alto" es el grosor de la calle y es opcional (170 horizontal, 230 vertical).
+- "calles": opcional (0, 1 o varias; de arriba hacia abajo si son horizontales, de izquierda a derecha si son verticales). "alto" es el grosor de la calle y es opcional; también opcionales "tam" (8 a 40, por defecto 13), "fuente" (serif | mono | man) y "giro" (90 para escribir el nombre girado) (170 horizontal, 230 vertical).
 - "tipo": inicio | proceso | decision | texto | fin | documento | subproceso | datos (base de datos o sistema) | plazocal (plazo, espera o fecha límite, con calendario; también vale «plazo») | conector (círculo con una letra o número, une dos partes del flujograma: «A» sale en un lugar y «A» entra en otro).
 - "calle": id (o nombre) de la calle donde va la figura. Obligatorio si hay calles.
 - "paso": número (1, 2, 3…) en el sentido del flujo; el editor ubica la figura sola. Dos figuras no deben tener la misma calle y el mismo paso.
@@ -1347,10 +1477,12 @@ REGLAS
 - "color" (opcional): durazno | mantequilla | coral | arena | salvia | cielo | malva | hueso | nada.
   Por defecto: inicio=salvia, proceso=durazno, decision=mantequilla, fin=coral, texto=nada.
 - Formato de texto de una figura (opcional): "alineacion" (izquierda | derecha; por defecto centro), "tam" (8 a 60, por defecto 14), "fuente" (serif | mono | man), "negrita": true, "cursiva": true.
+- "columnas" (opcional): etapas o fases que cruzan las calles, con su nombre: [ { "id": "k1", "nombre": "Etapa 1", "ancho": 230 } ]. Solo ordenan a la vista; las figuras no quedan atadas. También admiten "tam", "fuente" y "giro" como las calles.
 - "conexiones": "de" y "a" son ids de figuras. "texto" (opcional) es la etiqueta, p. ej. Sí / No.
   "linea": continua | punteada (por defecto continua).
   "flechas": fin | ambas | ninguna (por defecto fin).
   "forma" (opcional): hvh | vhv | lhv | lvh (recorrido de la línea); "desvio": número de píxeles que se corre el tramo del medio.
+  "ladoDe" / "ladoA" (opcional): lado de la figura donde sale / llega la línea: l (izquierda) | r (derecha) | t (arriba) | b (abajo).
 - Cada decisión debe tener al menos dos salidas con etiqueta.
 - Textos cortos (máx. ~60 caracteres por figura).`;
 $('b-fmt').onclick=()=>{
@@ -1400,7 +1532,9 @@ const AYUDA=`<ol>
   <li><b>Agregar figuras:</b> haz clic en una figura de la izquierda (o arrástrala al lienzo) y escribe. «Plazo» lleva un calendario y texto editable.</li>
   <li><b>Escribir:</b> doble clic sobre una figura. <kbd>Enter</kbd> guarda; <kbd>Shift</kbd>+<kbd>Enter</kbd> hace otra línea. Con la figura seleccionada, la cinta de arriba muestra alineación, tamaño, letra, negrita y cursiva; «Copiar formato» y «Pegar formato» lo pasan a otras figuras.</li>
   <li><b>Conectar:</b> pasa el mouse sobre una figura y arrastra desde un punto azul hasta otra. Si sueltas en un espacio vacío, se crea una figura nueva ya conectada.</li>
+  <li><b>Extremos:</b> con la línea seleccionada, arrastra un círculo de sus extremos a otro punto de la misma figura (cambia el lado) o a otra figura (cambia el flujo).</li>
   <li><b>Líneas:</b> clic en una línea para cambiarla a punteada, poner flechas, escribirle «Sí» / «No» o elegir su recorrido. Arrastra la manija azul del tramo del medio para correrlo; doble clic en la manija lo devuelve al centro.</li>
+  <li><b>Columnas:</b> «＋ Nueva» en el lateral agrega una columna (etapa) con nombre que cruza las calles. Clic en su nombre para renombrar, mover, cambiar ancho, letra y giro; arrastra su borde para el ancho. Las figuras quedan libres.</li>
   <li><b>Calles:</b> «＋ Nueva calle»; «Filas» o «Columnas» eligen la dirección. Clic en su nombre para renombrar, subir, bajar, borrar o fijar el alto exacto (60 a 2000). Arrastra su borde para cambiar el alto.</li>
   <li><b>Color:</b> selecciona una o varias figuras y elige un color en la barra del lienzo.</li>
   <li><b>Pegar en Word:</b> selecciona figuras y pulsa «Copiar imagen» (o Ctrl+C); en Word o PowerPoint, Ctrl+V pega la imagen.</li>
@@ -1438,7 +1572,7 @@ Object.keys(TIPOS).forEach(k=>{
   b.onclick=()=>addAtCenter(k);b.ondragstart=e=>{e.dataTransfer.setData('text/plain','fig:'+k);e.dataTransfer.effectAllowed='copy'};
   $('shapes').appendChild(b);
 });
-$('b-calle').onclick=addLane;
+$('b-calle').onclick=addLane;$('b-col').onclick=addCol;
 $('b-undo').onclick=undo;$('b-redo').onclick=redo;
 $('b-zm').onclick=()=>zoomAt(1/1.2);$('b-zp').onclick=()=>zoomAt(1.2);$('b-fit').onclick=fit;
 $('tip-x').onclick=()=>{$('tip').hidden=true};
