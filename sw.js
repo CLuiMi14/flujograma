@@ -1,5 +1,5 @@
 // Guarda la app para que abra sin internet. Tus datos viven solo en este navegador.
-const V='flujograma-v11';
+const V='flujograma-v12';
 const FILES=['./','./index.html','./manifest.webmanifest','./guardar.js','./mantenimiento.js','./actualizacion.js','./luilab-firma.js','./mant-config.js','./pdf.js','./importar.js','./luilab-base.js','./luilab-base.css','./fonts/roboto-latin.woff2','./icon-192.png','./icon-512.png','./icon-maskable-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});
 // Solo borra cachés propios viejos (no toca los de otras apps del mismo sitio).
