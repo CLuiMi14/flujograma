@@ -68,7 +68,7 @@ html[data-cinta="hielo"] #top,html[data-cinta="hielo"] #bar{--panel:#EAF1FB;--in
 #bar .lbl{font-size:12px;color:var(--muted)}
 #bar button.on{background:var(--accent-soft);border-color:var(--accent)}
 #bar select{background:var(--btn);border:1px solid var(--line);border-radius:12px;padding:5px 6px;min-height:38px}
-#bar button{min-height:32px;padding:3px 8px}#bar select{min-height:32px;padding:2px 6px}#bar .fmt button{padding:3px 9px;min-width:34px}
+#bar button{min-height:32px;padding:3px 6px}#bar{gap:4px}#bar .sw{width:24px;height:24px}#bar select{min-height:32px;padding:2px 6px}#bar .fmt button{padding:3px 9px;min-width:34px}
 @media (pointer:coarse){#bar button,#bar select{min-height:44px}#bar .sw{min-height:0}}
 #top .ll-i{margin-left:2px}
 @media (pointer:fine){#top button:not(.ll-i){min-height:34px;padding:4px 10px}#top{padding:6px 12px;gap:6px 8px}}
@@ -191,6 +191,7 @@ const TIPOS={
   documento:{w:170,minH:72,color:'cielo',label:'Documento'},
   subproceso:{w:180,minH:62,color:'arena',label:'Subproceso'},
   datos:{w:160,minH:84,color:'malva',label:'Base de datos'},
+  conector:{w:52,minH:52,color:'arena',label:'Conector'},
   plazocal:{w:190,minH:62,color:'cielo',label:'Plazo'}};
 const PAL={
   durazno:{n:'Durazno',l:['#FFD9BD','#E0A074'],d:['#5E3D2D','#C98C64']},
@@ -244,7 +245,7 @@ const isPl=t=>t==='plazocal';
 function nfont(n){const fs=Math.max(8,Math.min(60,Number(n.fs)||14)),fam=(FUENTES[n.ff]||FUENTES.std).f;return {fs,fam,lh:Math.round(fs*1.3),css:(n.i?'italic ':'')+(n.b?'700 ':'')+fs+'px '+fam}}
 function nodeSize(n){
   const T=TIPOS[n.tipo]||TIPOS.proceso, w=n.ancho||T.w, F=nfont(n), LH=F.lh;
-  const inner=n.tipo==='decision'?w*0.58:n.tipo==='subproceso'?w-52:isPl(n.tipo)?w-72:w-24;
+  const inner=n.tipo==='conector'?w-14:n.tipo==='decision'?w*0.58:n.tipo==='subproceso'?w-52:isPl(n.tipo)?w-72:w-24;
   const lines=wrapF(n.texto,inner,F.css);
   const th=lines.length*LH;
   let h;
@@ -254,6 +255,7 @@ function nodeSize(n){
   if(n.tipo==='documento')h=Math.max(T.minH,th+42);
   if(n.tipo==='datos')h=Math.max(T.minH,th+42);
   if(isPl(n.tipo))h=Math.max(T.minH,th+26);
+  if(n.tipo==='conector'){const d=Math.max(w,Math.ceil((th+16)/2)*2);return {w:d,h:d,lines,lh:LH,fs:F.fs,fam:F.fam,css:F.css,inner,dx:0,al:'c',b:!!n.b,i:!!n.i}}
   return {w,h:Math.ceil(h/2)*2,lines,lh:LH,fs:F.fs,fam:F.fam,css:F.css,inner,dx:isPl(n.tipo)?14:0,al:n.al||'c',b:!!n.b,i:!!n.i};
 }
 
@@ -375,14 +377,14 @@ function pal(key,dark){const p=PAL[key]||PAL.durazno;const v=dark?p.d:p.l;return
 
 /* ---------- dibujo de la escena ---------- */
 function scene(o){
-  // o: {screen,dark,tight}
+  // o: {screen,dark,tight,only:Set de ids de figuras}
   const maxR=computeGeom();const th=o.dark?TH.dark:TH.light;
   if(o.tight)laneW=maxR+70;
   let s='';
   // calles
   const H=totalLaneH();
   const V=isV();
-  M.calles.forEach((c,i)=>{
+  (o.only?[]:M.calles).forEach((c,i)=>{
     const y=LT[c.id],sel=o.screen&&selL===c.id;
     const bgc=i%2?th.laneB:th.laneA,hs=`fill:${th.laneH};stroke:${sel?th.accent:th.laneLine};stroke-width:${sel?3:1}`;
     if(!V){
@@ -404,7 +406,7 @@ function scene(o){
   // conexiones
   let lbl='';
   for(const e of M.conexiones){
-    const a=G[e.de],b=G[e.a];if(!a||!b)continue;
+    const a=G[e.de],b=G[e.a];if(!a||!b)continue;if(o.only&&!(o.only.has(e.de)&&o.only.has(e.a)))continue;
     const pts=RT[e.id]||route(a,b),sel=o.screen&&selE===e.id,col=sel?th.accent:th.edge,sw=sel?3:2;
     const dash=e.linea==='punteada'?'stroke-dasharray="8 6"':'';
     const d=rpath(pts);
@@ -417,13 +419,14 @@ function scene(o){
     if(e.texto){
       const p=labelPos(pts);mctx.font='13px '+FONT;const tw=mctx.measureText(e.texto).width+14;
       const ln=laneAtY(V?p.x:p.y);const idx=ln?M.calles.indexOf(ln):0;
-      const bg=M.calles.length?(idx%2?th.laneB:th.laneA):th.canvas;
+      const bg=o.only?'#FFFFFF':M.calles.length?(idx%2?th.laneB:th.laneA):th.canvas;
       lbl+=`<g data-e="${e.id}" class="ed"><rect x="${R(p.x-tw/2)}" y="${R(p.y-10)}" width="${R(tw)}" height="20" rx="10" style="fill:${bg};stroke:${sel?th.accent:'none'};stroke-width:1.5"/><text x="${R(p.x)}" y="${R(p.y)}" text-anchor="middle" dominant-baseline="central" style="font:13px ${FONT};fill:${sel?th.accent:th.text}">${esc(e.texto)}</text></g>`;
     }
   }
   s+=lbl;
   // figuras
   for(const n of M.figuras){
+    if(o.only&&!o.only.has(n.id))continue;
     const g=G[n.id],p=pal(n.color,o.dark),sel=o.screen&&selN.has(n.id);
     const x=g.x-g.w/2,y=g.y-g.h/2;
     s+=`<g class="nd${sel?' sel':''}" data-n="${n.id}">`;
@@ -434,6 +437,7 @@ function scene(o){
     else if(n.tipo==='subproceso'){s+=`<rect x="${R(x)}" y="${R(y)}" width="${g.w}" height="${g.h}" rx="4" ${st}/><path d="M${R(x+16)} ${R(y)} V${R(y+g.h)} M${R(x+g.w-16)} ${R(y)} V${R(y+g.h)}" style="fill:none;stroke:${p.s};stroke-width:2"/>`}
     else if(isPl(n.tipo)){const w=g.w,h=g.h,r=h/2,cx=x+24,cy=g.y;s+=`<path d="M${R(x)} ${R(y)} H${R(x+w-r)} A${R(r)} ${R(r)} 0 0 1 ${R(x+w-r)} ${R(y+h)} H${R(x)} Z" ${st}/>`;
       s+=`<rect x="${R(cx-10)}" y="${R(cy-9)}" width="20" height="19" rx="3" style="fill:none;stroke:${p.s};stroke-width:2"/><path d="M${R(cx-10)} ${R(cy-3)} H${R(cx+10)} M${R(cx-5)} ${R(cy-12)} V${R(cy-7)} M${R(cx+5)} ${R(cy-12)} V${R(cy-7)}" style="fill:none;stroke:${p.s};stroke-width:2;stroke-linecap:round"/><circle cx="${R(cx-4)}" cy="${R(cy+4)}" r="1.6" style="fill:${p.s}"/><circle cx="${R(cx+3)}" cy="${R(cy+4)}" r="1.6" style="fill:${p.s}"/>`}
+    else if(n.tipo==='conector')s+=`<circle cx="${R(g.x)}" cy="${R(g.y)}" r="${R(g.w/2)}" ${st}/>`;
     else if(n.tipo==='datos'){const w=g.w,h=g.h,ry=10;s+=`<path d="M${R(x)} ${R(y+ry)} A${w/2} ${ry} 0 0 1 ${R(x+w)} ${R(y+ry)} V${R(y+h-ry)} A${w/2} ${ry} 0 0 1 ${R(x)} ${R(y+h-ry)} Z" ${st}/><path d="M${R(x)} ${R(y+ry)} A${w/2} ${ry} 0 0 0 ${R(x+w)} ${R(y+ry)}" style="fill:none;stroke:${p.s};stroke-width:2"/>`}
     else if(n.tipo==='inicio'||n.tipo==='fin')s+=`<rect x="${R(x)}" y="${R(y)}" width="${g.w}" height="${g.h}" rx="${g.h/2}" ${st}/>`;
     else if(n.tipo==='texto')s+=n.color==='nada'?'':`<rect x="${R(x)}" y="${R(y)}" width="${g.w}" height="${g.h}" rx="6" style="fill:${p.f};stroke:${p.s};stroke-width:1.5;stroke-dasharray:5 4"/>`;
@@ -565,7 +569,7 @@ function serialize(){
     figuras:M.figuras.map(n=>{const o={id:n.id,tipo:n.tipo,texto:n.texto,color:n.color,x:Math.round(n.x),y:Math.round(n.y)};if(n.calle)o.calle=n.calle;if(n.ancho)o.ancho=n.ancho;if(n.al&&n.al!=='c')o.alineacion=n.al==='l'?'izquierda':'derecha';if(n.fs&&n.fs!==14)o.tam=n.fs;if(n.ff&&n.ff!=='std')o.fuente=n.ff;if(n.b)o.negrita=true;if(n.i)o.cursiva=true;return o}),
     conexiones:M.conexiones.map(e=>{const o={id:e.id,de:e.de,a:e.a,linea:e.linea,flechas:e.flechas};if(e.texto)o.texto=e.texto;if(e.forma&&e.forma!=='auto')o.forma=e.forma;if(e.off)o.desvio=Math.round(e.off);return o})};
 }
-const TIPO_ALIAS={inicio:'inicio',start:'inicio',comienzo:'inicio',proceso:'proceso',process:'proceso',actividad:'proceso',tarea:'proceso',paso:'proceso',decision:'decision',condicion:'decision',pregunta:'decision',texto:'texto',text:'texto',nota:'texto',comentario:'texto',fin:'fin',documento:'documento',doc:'documento',formulario:'documento',informe:'documento',subproceso:'subproceso',subrutina:'subproceso','proceso predefinido':'subproceso',datos:'datos','base de datos':'datos',basededatos:'datos',bd:'datos',database:'datos',sistema:'datos',archivo:'datos',end:'fin',termino:'fin',final:'fin',stop:'fin',plazo:'plazocal',retraso:'plazocal',espera:'plazocal',demora:'plazocal',vencimiento:'plazocal',delay:'plazocal',fecha:'plazocal',calendario:'plazocal',plazocal:'plazocal','fecha limite':'plazocal',fechalimite:'plazocal'};
+const TIPO_ALIAS={inicio:'inicio',start:'inicio',comienzo:'inicio',proceso:'proceso',process:'proceso',actividad:'proceso',tarea:'proceso',paso:'proceso',decision:'decision',condicion:'decision',pregunta:'decision',texto:'texto',text:'texto',nota:'texto',comentario:'texto',fin:'fin',documento:'documento',doc:'documento',formulario:'documento',informe:'documento',subproceso:'subproceso',subrutina:'subproceso','proceso predefinido':'subproceso',datos:'datos','base de datos':'datos',basededatos:'datos',bd:'datos',database:'datos',sistema:'datos',archivo:'datos',end:'fin',termino:'fin',final:'fin',stop:'fin',plazo:'plazocal',retraso:'plazocal',espera:'plazocal',demora:'plazocal',vencimiento:'plazocal',delay:'plazocal',fecha:'plazocal',conector:'conector',conexion:'conector',enlace:'conector',empalme:'conector',circulo:'conector',connector:'conector',calendario:'plazocal',plazocal:'plazocal','fecha limite':'plazocal',fechalimite:'plazocal'};
 function fromData(d,warn){
   warn=warn||[];
   if(!d||typeof d!=='object')throw new Error('El contenido no es un flujograma válido.');
@@ -701,7 +705,7 @@ function renderBar(){
     const ns=M.figuras.filter(n=>selN.has(n.id)),cols=new Set(ns.map(n=>n.color)),tps=new Set(ns.map(n=>n.tipo));
     h+='<span class="lbl"><b>Figura</b></span>'+swatches(cols.size===1?[...cols][0]:null)+'<span class="sep"></span>';
     h+=`<select id="b-tipo" aria-label="Tipo de figura">${tps.size>1?'<option value="">Tipo…</option>':''}${Object.keys(TIPOS).map(k=>`<option value="${k}"${tps.size===1&&tps.has(k)?' selected':''}>${TIPOS[k].label}</option>`).join('')}</select>`;
-    h+='<button data-a="texto">Escribir</button><button data-a="dup">Duplicar</button><button class="danger" data-a="del">Eliminar</button>';
+    h+='<button data-a="texto">Escribir</button><button data-a="dup">Duplicar</button><button data-a="cimg" title="Copia las figuras como imagen para pegar en Word o PowerPoint (también con Ctrl+C)">Copiar imagen</button><button class="danger" data-a="del">Eliminar</button>';
     if(ns.length>1){h+='<span class="sep"></span><span class="lbl">Alinear</span>'+[['aizq','⇤','Alinear al borde izquierdo'],['acx','↔','Centrar en vertical (mismo eje)'],['ader','⇥','Alinear al borde derecho'],['asup','⤒','Alinear al borde de arriba'],['acy','↕','Centrar en horizontal (mismo eje)'],['ainf','⤓','Alinear al borde de abajo']].map(([a,t,ti])=>`<button data-a="${a}" title="${ti}" aria-label="${ti}">${t}</button>`).join('');
       if(ns.length>2)h+='<button data-a="dh" title="Repartir parejo en horizontal">Repartir ↔</button><button data-a="dv" title="Repartir parejo en vertical">Repartir ↕</button>'}
     const one=k=>{const v=new Set(ns.map(n=>n[k]));return v.size===1?[...v][0]:undefined};
@@ -732,6 +736,7 @@ $('bar').addEventListener('click',e=>{
   if(a==='color'){M.figuras.forEach(n=>{if(selN.has(n.id))n.color=v});changed()}
   else if(a==='texto'){const id=[...selN][0];if(id)openEditor('node',id)}
   else if(a==='dup'){copySel();pasteClip()}
+  else if(a==='cimg')copiarImagen(false);
   else if(a==='del')delSel();
   else if(a==='linea'||a==='flechas'){const x=M.conexiones.find(x=>x.id===selE);if(x){x[a]=v;changed()}}
   else if(a==='etq')openEditor('edge',selE);
@@ -782,7 +787,7 @@ function alinear(a){
 /* ---------- edición de contenido ---------- */
 function newNode(tipo,x,y,texto){
   const T=TIPOS[tipo];let calle=null,ry=y;
-  const n={id:rid('n',new Set(M.figuras.map(n=>n.id))),tipo,texto:texto==null?T.label:texto,color:T.color,x:0,y:0,calle:null};
+  const n={id:rid('n',new Set(M.figuras.map(n=>n.id))),tipo,texto:texto==null?(tipo==='conector'?'A':T.label):texto,color:T.color,x:0,y:0,calle:null};
   placeAbs(n,x,y,true);M.figuras.push(n);return n;
 }
 const snapG=v=>Math.round(v/GRID)*GRID;
@@ -808,6 +813,23 @@ function delSel(){
   else if(selE){M.conexiones=M.conexiones.filter(e=>e.id!==selE);selE=null}
   else return;
   changed();
+}
+async function copiarImagen(quiet){
+  const ids=new Set([...selN].filter(i=>G[i]));if(!ids.size)return;
+  try{
+    const sc=scene({screen:false,dark:false,tight:true,only:ids});
+    let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+    ids.forEach(i=>{const g=G[i];x0=Math.min(x0,g.x-g.w/2);y0=Math.min(y0,g.y-g.h/2);x1=Math.max(x1,g.x+g.w/2);y1=Math.max(y1,g.y+g.h/2)});
+    M.conexiones.forEach(e=>{if(ids.has(e.de)&&ids.has(e.a)){(RT[e.id]||[]).forEach(p=>{x0=Math.min(x0,p.x);y0=Math.min(y0,p.y);x1=Math.max(x1,p.x);y1=Math.max(y1,p.y)})}});
+    const pad=12,x=Math.floor(x0-pad),y=Math.floor(y0-pad),w=Math.ceil(x1-x0+pad*2),h=Math.ceil(y1-y0+pad*2);
+    const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${x} ${y} ${w} ${h}">${sc.svg}</svg>`;
+    const img=new Image();img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);await img.decode();
+    const k=Math.min(3,6000/Math.max(w,h)),c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    const blob=await new Promise(r=>c.toBlob(r,'image/png'));
+    await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);
+    toast('Imagen copiada. Pégala en Word o PowerPoint con Ctrl+V.');
+  }catch(e){if(!quiet)toast('No se pudo copiar la imagen. Usa «Exportar → PNG».')}
 }
 function copySel(){
   if(!selN.size)return;
@@ -1070,7 +1092,7 @@ document.addEventListener('keydown',e=>{
   if(mod&&k==='z'){e.preventDefault();e.shiftKey?redo():undo()}
   else if(mod&&k==='y'){e.preventDefault();redo()}
   else if(mod&&k==='a'){e.preventDefault();clearSel();M.figuras.forEach(n=>selN.add(n.id));refresh()}
-  else if(mod&&k==='c'){copySel()}
+  else if(mod&&k==='c'){copySel();copiarImagen(true)}
   else if(mod&&k==='x'){copySel();delSel()}
   else if(mod&&k==='d'){e.preventDefault();copySel();pasteClip()}
   else if(mod&&k==='s'){e.preventDefault();saveJSON()}
@@ -1318,7 +1340,7 @@ const SPEC=`FORMATO «flujograma-v1» (JSON). Entrega SOLO el JSON, sin explicac
 REGLAS
 - "orientacion": horizontal (calles como filas, el flujo va de izquierda a derecha) o vertical (calles como columnas, el flujo va de arriba hacia abajo). Por defecto horizontal.
 - "calles": opcional (0, 1 o varias; de arriba hacia abajo si son horizontales, de izquierda a derecha si son verticales). "alto" es el grosor de la calle y es opcional (170 horizontal, 230 vertical).
-- "tipo": inicio | proceso | decision | texto | fin | documento | subproceso | datos (base de datos o sistema) | plazocal (plazo, espera o fecha límite, con calendario; también vale «plazo»).
+- "tipo": inicio | proceso | decision | texto | fin | documento | subproceso | datos (base de datos o sistema) | plazocal (plazo, espera o fecha límite, con calendario; también vale «plazo») | conector (círculo con una letra o número, une dos partes del flujograma: «A» sale en un lugar y «A» entra en otro).
 - "calle": id (o nombre) de la calle donde va la figura. Obligatorio si hay calles.
 - "paso": número (1, 2, 3…) en el sentido del flujo; el editor ubica la figura sola. Dos figuras no deben tener la misma calle y el mismo paso.
 - Sin calles, usa "paso" (sentido del flujo) y "fila" (1, 2, 3…, en el otro sentido) para ubicar. Opcional: "x" e "y" exactos.
@@ -1381,6 +1403,8 @@ const AYUDA=`<ol>
   <li><b>Líneas:</b> clic en una línea para cambiarla a punteada, poner flechas, escribirle «Sí» / «No» o elegir su recorrido. Arrastra la manija azul del tramo del medio para correrlo; doble clic en la manija lo devuelve al centro.</li>
   <li><b>Calles:</b> «＋ Nueva calle»; «Filas» o «Columnas» eligen la dirección. Clic en su nombre para renombrar, subir, bajar, borrar o fijar el alto exacto (60 a 2000). Arrastra su borde para cambiar el alto.</li>
   <li><b>Color:</b> selecciona una o varias figuras y elige un color en la barra del lienzo.</li>
+  <li><b>Pegar en Word:</b> selecciona figuras y pulsa «Copiar imagen» (o Ctrl+C); en Word o PowerPoint, Ctrl+V pega la imagen.</li>
+  <li><b>Conector:</b> el círculo une dos partes del flujograma (por ejemplo con otra hoja): pon la misma letra «A» donde sale y donde entra.</li>
   <li><b>Alinear:</b> selecciona 2 o más figuras (Shift o recuadro) y usa los botones Alinear / Repartir. Al arrastrar, una línea rosada avisa cuando quedas alineado con otra figura.</li>
   <li><b>Lateral y cinta:</b> arrastra el borde del lateral para ensancharlo (doble clic lo devuelve). El botón 🎨 cambia el color de la cinta.</li>
   <li><b>Moverte:</b> barras de desplazamiento o rueda del mouse. <kbd>Ctrl</kbd> + rueda para zoom. Barra espaciadora + arrastrar también mueve. «Ver todo» te devuelve al inicio del lienzo.</li>
@@ -1405,6 +1429,7 @@ const ICON={
   inicio:'<rect x="3" y="7" width="38" height="16" rx="8"/>',proceso:'<rect x="3" y="5" width="38" height="20" rx="4"/>',
   decision:'<polygon points="22,2 41,15 22,28 3,15"/>',texto:'<rect x="3" y="6" width="38" height="18" rx="3" stroke-dasharray="3 3"/><path d="M12 15h20" />',fin:'<rect x="3" y="7" width="38" height="16" rx="8" style="stroke-width:3"/>',
   documento:'<path d="M4 4H40V21Q31 14 22 21T4 21Z"/>',subproceso:'<rect x="3" y="5" width="38" height="20" rx="3"/><path d="M9 5V25M35 5V25"/>',datos:'<path d="M5 8A17 4 0 0 1 39 8V22A17 4 0 0 1 5 22Z"/><path d="M5 8A17 4 0 0 0 39 8"/>',
+  conector:'<circle cx="22" cy="15" r="11"/>',
   plazocal:'<path d="M4 5H30A10 10 0 0 1 30 25H4Z"/><rect x="8" y="10" width="10" height="9" rx="1.5"/><path d="M8 13H18M11 8V11M15 8V11"/>'};
 $('shapes').style.cssText='display:flex;flex-direction:column;gap:6px';
 Object.keys(TIPOS).forEach(k=>{
@@ -1461,7 +1486,7 @@ async function boot(){
   }catch(e){}
 }
 applyView();boot();
-window.__fx={get M(){return M},serialize,fromData,parseText,importText,render,fit,exportPNG,exportPDF,buildExport,PLANTILLAS,alinear,get EXP(){return EXP},get store(){return store},restaurarRespaldo,respaldarTodo,get view(){return view},get G(){return G}};
+window.__fx={copiarImagen,get M(){return M},serialize,fromData,parseText,importText,render,fit,exportPNG,exportPDF,buildExport,PLANTILLAS,alinear,get EXP(){return EXP},get store(){return store},restaurarRespaldo,respaldarTodo,get view(){return view},get G(){return G}};
 })();
 </script>
 
