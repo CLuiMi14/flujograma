@@ -1,6 +1,6 @@
 # Editor de flujogramas
 
-PWA de LuiLab (v2.0.0). Dibuja flujogramas con calles, figuras (incluye «Plazo» con reloj o calendario), texto con formato y flechas cuyo recorrido se puede editar.
+PWA de LuiLab (v2.0.0). Dibuja flujogramas con calles, figuras (incluye «Plazo» con calendario), plantillas, alinear y repartir, encabezado y marca de agua al exportar, PDF en hoja grande o en hojas carta, texto con formato y flechas cuyo recorrido se puede editar.
 
 - Datos solo en este navegador (sin nube): varios flujogramas en «Mis flujogramas». Respaldo: botón «i» → Guardar respaldo (`flujograma-respaldo-AAAA-MM-DD-HHMM.json`).
 - Abre: `.json` (formato `flujograma-v1`), `.drawio` (diagrams.net, también comprimido) y Mermaid `.mmd`. Exporta PNG, PDF (una página del tamaño del flujograma), SVG y archivo editable.

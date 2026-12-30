@@ -111,11 +111,13 @@ kbd{background:var(--btn);border:1px solid var(--line);border-bottom-width:2px;b
     <button id="b-help" style="margin-left:auto">Ayuda</button>
     <div class="grp" style="flex-basis:100%">
       <button id="b-nuevo">Nuevo</button>
+      <button id="b-plant" title="Flujogramas listos para modificar">Plantillas</button>
       <button id="b-lib">Mis flujogramas</button>
       <button id="b-imp">Abrir / pegar</button>
       <button id="b-json">Guardar archivo</button>
       <button id="b-png" class="primary">Exportar PNG</button>
       <button id="b-pdf" title="Una página del tamaño del flujograma">PDF</button>
+      <button id="b-expopt" title="Encabezado con fecha, marca de agua y PDF en hojas carta">Opciones…</button>
       <button id="b-svg" title="Para pegar en PowerPoint como figuras editables">SVG</button>
       <span class="sep"></span>
       <button id="b-undo" title="Deshacer (Ctrl+Z)">↶ Deshacer</button>
@@ -173,8 +175,7 @@ const TIPOS={
   documento:{w:170,minH:72,color:'cielo',label:'Documento'},
   subproceso:{w:180,minH:62,color:'arena',label:'Subproceso'},
   datos:{w:160,minH:84,color:'malva',label:'Base de datos'},
-  plazo:{w:190,minH:62,color:'cielo',label:'Plazo (reloj)'},
-  plazocal:{w:190,minH:62,color:'cielo',label:'Plazo (fecha)'}};
+  plazocal:{w:190,minH:62,color:'cielo',label:'Plazo'}};
 const PAL={
   durazno:{n:'Durazno',l:['#FFD9BD','#E0A074'],d:['#5E3D2D','#C98C64']},
   mantequilla:{n:'Mantequilla',l:['#FFF0B3','#DDBF54'],d:['#5C4F24','#C4AA4C']},
@@ -223,7 +224,7 @@ function wrapF(text,maxW,font){
   }
   return out.length?out:[''];
 }
-const isPl=t=>t==='plazo'||t==='plazocal';
+const isPl=t=>t==='plazocal';
 function nfont(n){const fs=Math.max(8,Math.min(60,Number(n.fs)||14)),fam=(FUENTES[n.ff]||FUENTES.std).f;return {fs,fam,lh:Math.round(fs*1.3),css:(n.i?'italic ':'')+(n.b?'700 ':'')+fs+'px '+fam}}
 function nodeSize(n){
   const T=TIPOS[n.tipo]||TIPOS.proceso, w=n.ancho||T.w, F=nfont(n), LH=F.lh;
@@ -416,8 +417,7 @@ function scene(o){
     else if(n.tipo==='documento'){const w=g.w,h=g.h;s+=`<path d="M${R(x)} ${R(y)} L${R(x+w)} ${R(y)} L${R(x+w)} ${R(y+h-12)} Q${R(x+w*.75)} ${R(y+h-28)} ${R(x+w*.5)} ${R(y+h-12)} T${R(x)} ${R(y+h-12)} Z" ${st}/>`}
     else if(n.tipo==='subproceso'){s+=`<rect x="${R(x)}" y="${R(y)}" width="${g.w}" height="${g.h}" rx="4" ${st}/><path d="M${R(x+16)} ${R(y)} V${R(y+g.h)} M${R(x+g.w-16)} ${R(y)} V${R(y+g.h)}" style="fill:none;stroke:${p.s};stroke-width:2"/>`}
     else if(isPl(n.tipo)){const w=g.w,h=g.h,r=h/2,cx=x+24,cy=g.y;s+=`<path d="M${R(x)} ${R(y)} H${R(x+w-r)} A${R(r)} ${R(r)} 0 0 1 ${R(x+w-r)} ${R(y+h)} H${R(x)} Z" ${st}/>`;
-      if(n.tipo==='plazo')s+=`<circle cx="${R(cx)}" cy="${R(cy)}" r="11" style="fill:none;stroke:${p.s};stroke-width:2"/><path d="M${R(cx)} ${R(cy-6)} V${R(cy)} L${R(cx+5)} ${R(cy+3)}" style="fill:none;stroke:${p.s};stroke-width:2;stroke-linecap:round"/>`;
-      else s+=`<rect x="${R(cx-10)}" y="${R(cy-9)}" width="20" height="19" rx="3" style="fill:none;stroke:${p.s};stroke-width:2"/><path d="M${R(cx-10)} ${R(cy-3)} H${R(cx+10)} M${R(cx-5)} ${R(cy-12)} V${R(cy-7)} M${R(cx+5)} ${R(cy-12)} V${R(cy-7)}" style="fill:none;stroke:${p.s};stroke-width:2;stroke-linecap:round"/><circle cx="${R(cx-4)}" cy="${R(cy+4)}" r="1.6" style="fill:${p.s}"/><circle cx="${R(cx+3)}" cy="${R(cy+4)}" r="1.6" style="fill:${p.s}"/>`}
+      s+=`<rect x="${R(cx-10)}" y="${R(cy-9)}" width="20" height="19" rx="3" style="fill:none;stroke:${p.s};stroke-width:2"/><path d="M${R(cx-10)} ${R(cy-3)} H${R(cx+10)} M${R(cx-5)} ${R(cy-12)} V${R(cy-7)} M${R(cx+5)} ${R(cy-12)} V${R(cy-7)}" style="fill:none;stroke:${p.s};stroke-width:2;stroke-linecap:round"/><circle cx="${R(cx-4)}" cy="${R(cy+4)}" r="1.6" style="fill:${p.s}"/><circle cx="${R(cx+3)}" cy="${R(cy+4)}" r="1.6" style="fill:${p.s}"/>`}
     else if(n.tipo==='datos'){const w=g.w,h=g.h,ry=10;s+=`<path d="M${R(x)} ${R(y+ry)} A${w/2} ${ry} 0 0 1 ${R(x+w)} ${R(y+ry)} V${R(y+h-ry)} A${w/2} ${ry} 0 0 1 ${R(x)} ${R(y+h-ry)} Z" ${st}/><path d="M${R(x)} ${R(y+ry)} A${w/2} ${ry} 0 0 0 ${R(x+w)} ${R(y+ry)}" style="fill:none;stroke:${p.s};stroke-width:2"/>`}
     else if(n.tipo==='inicio'||n.tipo==='fin')s+=`<rect x="${R(x)}" y="${R(y)}" width="${g.w}" height="${g.h}" rx="${g.h/2}" ${st}/>`;
     else if(n.tipo==='texto')s+=n.color==='nada'?'':`<rect x="${R(x)}" y="${R(y)}" width="${g.w}" height="${g.h}" rx="6" style="fill:${p.f};stroke:${p.s};stroke-width:1.5;stroke-dasharray:5 4"/>`;
@@ -455,6 +455,7 @@ function drawOverlay(){
     if(ovState.link){const l=ovState.link;s+=`<path d="M${l.x0} ${l.y0} L${l.x1} ${l.y1}" style="stroke:${th.accent};stroke-width:2.5;stroke-dasharray:6 4;fill:none"/>`;
       if(l.target){const g=G[l.target];s+=`<rect x="${g.x-g.w/2-5}" y="${g.y-g.h/2-5}" width="${g.w+10}" height="${g.h+10}" rx="9" style="fill:none;stroke:${th.accent};stroke-width:3"/>`}}
   }
+  if(ovState&&ovState.guias)ovState.guias.forEach(q=>{s+=q.x!=null?`<path d="M${q.x} ${q.y0} V${q.y1}" style="stroke:#E0468A;stroke-width:1.5;stroke-dasharray:5 4;fill:none"/>`:`<path d="M${q.x0} ${q.y} H${q.x1}" style="stroke:#E0468A;stroke-width:1.5;stroke-dasharray:5 4;fill:none"/>`});
   $('ov').innerHTML=s;
 }
 
@@ -548,7 +549,7 @@ function serialize(){
     figuras:M.figuras.map(n=>{const o={id:n.id,tipo:n.tipo,texto:n.texto,color:n.color,x:Math.round(n.x),y:Math.round(n.y)};if(n.calle)o.calle=n.calle;if(n.ancho)o.ancho=n.ancho;if(n.al&&n.al!=='c')o.alineacion=n.al==='l'?'izquierda':'derecha';if(n.fs&&n.fs!==14)o.tam=n.fs;if(n.ff&&n.ff!=='std')o.fuente=n.ff;if(n.b)o.negrita=true;if(n.i)o.cursiva=true;return o}),
     conexiones:M.conexiones.map(e=>{const o={id:e.id,de:e.de,a:e.a,linea:e.linea,flechas:e.flechas};if(e.texto)o.texto=e.texto;if(e.forma&&e.forma!=='auto')o.forma=e.forma;if(e.off)o.desvio=Math.round(e.off);return o})};
 }
-const TIPO_ALIAS={inicio:'inicio',start:'inicio',comienzo:'inicio',proceso:'proceso',process:'proceso',actividad:'proceso',tarea:'proceso',paso:'proceso',decision:'decision',condicion:'decision',pregunta:'decision',texto:'texto',text:'texto',nota:'texto',comentario:'texto',fin:'fin',documento:'documento',doc:'documento',formulario:'documento',informe:'documento',subproceso:'subproceso',subrutina:'subproceso','proceso predefinido':'subproceso',datos:'datos','base de datos':'datos',basededatos:'datos',bd:'datos',database:'datos',sistema:'datos',archivo:'datos',end:'fin',termino:'fin',final:'fin',stop:'fin',plazo:'plazo',retraso:'plazo',espera:'plazo',demora:'plazo',vencimiento:'plazo',delay:'plazo',fecha:'plazocal',calendario:'plazocal',plazocal:'plazocal','fecha limite':'plazocal',fechalimite:'plazocal'};
+const TIPO_ALIAS={inicio:'inicio',start:'inicio',comienzo:'inicio',proceso:'proceso',process:'proceso',actividad:'proceso',tarea:'proceso',paso:'proceso',decision:'decision',condicion:'decision',pregunta:'decision',texto:'texto',text:'texto',nota:'texto',comentario:'texto',fin:'fin',documento:'documento',doc:'documento',formulario:'documento',informe:'documento',subproceso:'subproceso',subrutina:'subproceso','proceso predefinido':'subproceso',datos:'datos','base de datos':'datos',basededatos:'datos',bd:'datos',database:'datos',sistema:'datos',archivo:'datos',end:'fin',termino:'fin',final:'fin',stop:'fin',plazo:'plazocal',retraso:'plazocal',espera:'plazocal',demora:'plazocal',vencimiento:'plazocal',delay:'plazocal',fecha:'plazocal',calendario:'plazocal',plazocal:'plazocal','fecha limite':'plazocal',fechalimite:'plazocal'};
 function fromData(d,warn){
   warn=warn||[];
   if(!d||typeof d!=='object')throw new Error('El contenido no es un flujograma válido.');
@@ -682,6 +683,8 @@ function renderBar(){
     h+=swatches(cols.size===1?[...cols][0]:null)+'<span class="sep"></span>';
     h+=`<select id="b-tipo" aria-label="Tipo de figura">${tps.size>1?'<option value="">Tipo…</option>':''}${Object.keys(TIPOS).map(k=>`<option value="${k}"${tps.size===1&&tps.has(k)?' selected':''}>${TIPOS[k].label}</option>`).join('')}</select>`;
     h+='<button data-a="texto">Escribir</button><button data-a="dup">Duplicar</button><button class="danger" data-a="del">Eliminar</button>';
+    if(ns.length>1){h+='<span class="sep"></span><span class="lbl">Alinear</span>'+[['aizq','⇤','Alinear al borde izquierdo'],['acx','↔','Centrar en vertical (mismo eje)'],['ader','⇥','Alinear al borde derecho'],['asup','⤒','Alinear al borde de arriba'],['acy','↕','Centrar en horizontal (mismo eje)'],['ainf','⤓','Alinear al borde de abajo']].map(([a,t,ti])=>`<button data-a="${a}" title="${ti}" aria-label="${ti}">${t}</button>`).join('');
+      if(ns.length>2)h+='<button data-a="dh" title="Repartir parejo en horizontal">Repartir ↔</button><button data-a="dv" title="Repartir parejo en vertical">Repartir ↕</button>'}
     const one=k=>{const v=new Set(ns.map(n=>n[k]));return v.size===1?[...v][0]:undefined};
     const al=one('al')||'c',fs=one('fs')||14,ff=one('ff')||'std';
     h+='<span class="sep"></span><span class="fmt" style="display:contents"><span class="lbl">Texto</span>';
@@ -715,6 +718,7 @@ $('bar').addEventListener('click',e=>{
   else if(a==='etq')openEditor('edge',selE);
   else if(a==='al'){M.figuras.forEach(n=>{if(selN.has(n.id)){if(v==='c')delete n.al;else n.al=v}});changed()}
   else if(a==='b'||a==='i'){const ns=M.figuras.filter(n=>selN.has(n.id)),on=!ns.every(n=>n[a]);ns.forEach(n=>{if(on)n[a]=true;else delete n[a]});changed()}
+  else if(/^(aizq|acx|ader|asup|acy|ainf|dh|dv)$/.test(a))alinear(a);
   else if(a==='enderezar'){const x=M.conexiones.find(x=>x.id===selE);if(x){x.off=0;changed()}}
   else if(a==='lalto'){const c=M.calles.find(c=>c.id===selL);if(c)altoCalle(c)}
   else if(a==='inv'){const x=M.conexiones.find(x=>x.id===selE);if(x){[x.de,x.a]=[x.a,x.de];changed()}}
@@ -731,6 +735,28 @@ $('bar').addEventListener('change',e=>{
     M.figuras.forEach(n=>{if(selN.has(n.id)){if(n.color===TIPOS[n.tipo].color)n.color=TIPOS[e.target.value].color;n.tipo=e.target.value}});changed();
   }
 });
+
+function alinear(a){
+  const ns=M.figuras.filter(n=>selN.has(n.id)&&G[n.id]);if(ns.length<2)return;
+  const gs=ns.map(n=>({n,g:G[n.id]}));
+  const L=g=>g.x-g.w/2,Rr=g=>g.x+g.w/2,T=g=>g.y-g.h/2,B=g=>g.y+g.h/2;
+  const pos=new Map();
+  if(a==='aizq'){const v=Math.min(...gs.map(o=>L(o.g)));gs.forEach(o=>pos.set(o.n.id,[v+o.g.w/2,o.g.y]))}
+  else if(a==='ader'){const v=Math.max(...gs.map(o=>Rr(o.g)));gs.forEach(o=>pos.set(o.n.id,[v-o.g.w/2,o.g.y]))}
+  else if(a==='acx'){const v=gs.reduce((s,o)=>s+o.g.x,0)/gs.length;gs.forEach(o=>pos.set(o.n.id,[v,o.g.y]))}
+  else if(a==='asup'){const v=Math.min(...gs.map(o=>T(o.g)));gs.forEach(o=>pos.set(o.n.id,[o.g.x,v+o.g.h/2]))}
+  else if(a==='ainf'){const v=Math.max(...gs.map(o=>B(o.g)));gs.forEach(o=>pos.set(o.n.id,[o.g.x,v-o.g.h/2]))}
+  else if(a==='acy'){const v=gs.reduce((s,o)=>s+o.g.y,0)/gs.length;gs.forEach(o=>pos.set(o.n.id,[o.g.x,v]))}
+  else{
+    const H=a==='dh',key=H?'x':'y',sz=H?'w':'h';
+    const so=[...gs].sort((p,q)=>p.g[key]-q.g[key]);
+    const a0=so[0].g[key]-so[0].g[sz]/2,a1=so[so.length-1].g[key]+so[so.length-1].g[sz]/2;
+    const tot=so.reduce((s,o)=>s+o.g[sz],0),gap=(a1-a0-tot)/(so.length-1);let cur=a0;
+    so.forEach(o=>{const c=cur+o.g[sz]/2;pos.set(o.n.id,H?[c,o.g.y]:[o.g.x,c]);cur+=o.g[sz]+gap});
+  }
+  pos.forEach(([x,y],id)=>placeAbs(M.figuras.find(n=>n.id===id),Math.round(x),Math.round(y),false));
+  changed();
+}
 
 /* ---------- edición de contenido ---------- */
 function newNode(tipo,x,y,texto){
@@ -944,11 +970,21 @@ sv.addEventListener('pointermove',e=>{
     if(!drag.moved&&Math.hypot(e.clientX-drag.cx,e.clientY-drag.cy)<4)return;drag.moved=true;
     let dx=p.x-drag.p0.x,dy=p.y-drag.p0.y;const a=drag.orig.get(drag.anchor);
     dx=snapG(a.ax+dx)-a.ax;dy=snapG(a.ay+dy)-a.ay;
+    const guias=[];let bx=null,by=null;const ga=G[drag.anchor];
+    for(const n2 of M.figuras){if(drag.orig.has(n2.id))continue;const g2=G[n2.id];if(!g2)continue;
+      const cx=a.ax+dx,cy=a.ay+dy;
+      for(const [mine,theirs] of [[cx,g2.x],[cx-ga.w/2,g2.x-g2.w/2],[cx+ga.w/2,g2.x+g2.w/2]])if(Math.abs(mine-theirs)<=6&&(!bx||Math.abs(mine-theirs)<Math.abs(bx.d))){bx={d:theirs-mine,v:theirs,g2}}
+      for(const [mine,theirs] of [[cy,g2.y],[cy-ga.h/2,g2.y-g2.h/2],[cy+ga.h/2,g2.y+g2.h/2]])if(Math.abs(mine-theirs)<=6&&(!by||Math.abs(mine-theirs)<Math.abs(by.d))){by={d:theirs-mine,v:theirs,g2}}
+    }
+    if(bx){dx+=bx.d;}if(by){dy+=by.d;}
+    if(bx)guias.push({x:bx.v,y0:Math.min(bx.g2.y-bx.g2.h/2,a.ay+dy-ga.h/2)-20,y1:Math.max(bx.g2.y+bx.g2.h/2,a.ay+dy+ga.h/2)+20});
+    if(by)guias.push({y:by.v,x0:Math.min(by.g2.x-by.g2.w/2,a.ax+dx-ga.w/2)-20,x1:Math.max(by.g2.x+by.g2.w/2,a.ax+dx+ga.w/2)+20});
+    ovState={guias};
     drag.orig.forEach((o,id)=>{
       const n=M.figuras.find(n=>n.id===id),g=G[id];let ax=o.ax+dx,ay=o.ay+dy;
       placeAbs(n,ax,ay,false);
     });
-    render();return;
+    render();drawOverlay();return;
   }
   if(drag.mode==='eh'){const ed=M.conexiones.find(x=>x.id===drag.id);if(!ed)return;
     if(Math.hypot(p.x-drag.p0.x,p.y-drag.p0.y)<4&&!drag.moved)return;
@@ -1081,11 +1117,28 @@ async function saveFile(name,data,okMsg){
   }catch(e){toast('No se pudo descargar el archivo.');return false}
 }
 function saveJSON(){saveFile(safeName()+'.json',JSON.stringify(serialize(),null,2),'Archivo guardado. Ábrelo en el otro computador con «Abrir / pegar».')}
+let EXP={enc:false,marca:'',pdf:'grande'};
+try{Object.assign(EXP,JSON.parse(localStorage.getItem('flujograma_exp')||'{}'))}catch(e){}
+function fechaHoy(){const [a,m,d]=hoyIso().split('-');return d+'-'+m+'-'+a}
 function buildExport(){
-  const sc=scene({screen:false,dark:false,tight:true}),b=bounds(),pad=24;
-  const x=b.x0-pad,y=b.y0-pad,w=Math.ceil(b.x1-b.x0+pad*2),h=Math.ceil(b.y1-b.y0+pad*2);
-  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${x} ${y} ${w} ${h}"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#FFFFFF"/>${sc.svg}</svg>`;
+  const sc=scene({screen:false,dark:false,tight:true}),b=bounds(),pad=24,hd=EXP.enc?46:0;
+  const x=b.x0-pad,w=Math.max(Math.ceil(b.x1-b.x0+pad*2),EXP.enc?360:0),h0=Math.ceil(b.y1-b.y0+pad*2),h=h0+hd,y=b.y0-pad-hd;
+  let extra='';
+  if(EXP.enc)extra+=`<text x="${x+16}" y="${y+29}" style="font:700 18px ${FONT};fill:#14213D">${esc(M.titulo||'Flujograma')}</text><text x="${x+w-16}" y="${y+29}" text-anchor="end" style="font:14px ${FONT};fill:#5A6378">${fechaHoy()}</text><path d="M${x+16} ${y+hd-6} H${x+w-16}" style="stroke:#C9CED8;stroke-width:1.5"/>`;
+  const mk=String(EXP.marca||'').trim();
+  if(mk){const fs=Math.round(Math.max(36,Math.min(120,Math.min(w,h)/(Math.max(6,mk.length*0.55)))));extra+=`<text x="${x+w/2}" y="${y+hd+h0/2}" text-anchor="middle" dominant-baseline="central" transform="rotate(-28 ${x+w/2} ${y+hd+h0/2})" style="font:700 ${fs}px ${FONT};fill:#14213D;fill-opacity:.09">${esc(mk)}</text>`}
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="${x} ${y} ${w} ${h}"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#FFFFFF"/>${sc.svg}${extra}</svg>`;
   return {svg,w,h};
+}
+function guardarExp(){try{localStorage.setItem('flujograma_exp',JSON.stringify(EXP))}catch(e){}}
+function opcionesExport(){
+  openModal('Opciones de exportación',`<label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="x-enc"${EXP.enc?' checked':''}> Encabezado con nombre y fecha de hoy</label>
+  <label style="display:block;margin:10px 0 2px">Marca de agua (opcional)</label><input id="x-mk" type="text" maxlength="40" placeholder="Ej.: BORRADOR, CONFIDENCIAL" value="${esc(EXP.marca)}" style="width:100%;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid var(--line,#bbb)">
+  <p style="margin:12px 0 4px"><b>PDF</b></p>
+  <label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="radio" name="x-pdf" value="grande"${EXP.pdf!=='carta'?' checked':''}> Una hoja grande (tamaño del flujograma)</label>
+  <label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="radio" name="x-pdf" value="carta"${EXP.pdf==='carta'?' checked':''}> Dividido en hojas carta (tamaño real, para imprimir)</label>
+  <p style="color:var(--muted);font-size:12px">Valen para PNG, PDF y SVG. Se recuerdan en este equipo.</p>`,'<button id="m-c">Cancelar</button><button id="m-ok" class="primary">Guardar</button>');
+  $('m-c').onclick=closeModal;$('m-ok').onclick=()=>{EXP.enc=$('x-enc').checked;EXP.marca=$('x-mk').value.trim();EXP.pdf=document.querySelector('input[name=x-pdf]:checked').value;guardarExp();closeModal();toast('Opciones guardadas.')};
 }
 async function exportPNG(){
   if(!M.figuras.length&&!M.calles.length){toast('No hay nada que exportar todavía.');return}
@@ -1106,13 +1159,28 @@ async function exportPDF(){
     const img=new Image();img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);await img.decode();
     const s=Math.min(2,8000/Math.max(w,h)),c=document.createElement('canvas');c.width=Math.round(w*s);c.height=Math.round(h*s);
     const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(img,0,0,c.width,c.height);
+    if(EXP.pdf==='carta'){
+      const land=w>h,PW=land?792:612,PH=land?612:792,mg=28,ft=16,uw=PW-mg*2,uh=PH-mg*2-ft,K=0.75;
+      const tw=uw/K,th=uh/K,cols=Math.max(1,Math.ceil(w/tw-0.001)),rows=Math.max(1,Math.ceil(h/th-0.001)),pags=[];
+      for(let r=0;r<rows;r++)for(let q=0;q<cols;q++){
+        const sx=q*tw,sy=r*th,sw=Math.min(tw,w-sx),sh=Math.min(th,h-sy);
+        const t=document.createElement('canvas');t.width=Math.max(1,Math.round(sw*(c.width/w)));t.height=Math.max(1,Math.round(sh*(c.height/h)));
+        const tc=t.getContext('2d');tc.fillStyle='#fff';tc.fillRect(0,0,t.width,t.height);tc.drawImage(c,sx*c.width/w,sy*c.height/h,sw*c.width/w,sh*c.height/h,0,0,t.width,t.height);
+        const bl=await new Promise(r2=>t.toBlob(r2,'image/jpeg',0.9));
+        pags.push({w:PW,h:PH,jpeg:new Uint8Array(await bl.arrayBuffer()),wPx:t.width,hPx:t.height,x:mg,y:PH-mg-sh*K,iw:sw*K,ih:sh*K,
+          pie:(rows*cols>1?'Hoja '+(pags.length+1)+' de '+(rows*cols)+' (fila '+(r+1)+', columna '+(q+1)+')':'')});
+      }
+      const pdf=CLPDF.paginas(pags,M.titulo);
+      await saveFile(safeName()+'.pdf',new Blob([pdf],{type:'application/pdf'}),pags.length>1?`PDF guardado en ${pags.length} hojas carta. Pégalas por los bordes siguiendo fila y columna.`:'PDF guardado en una hoja carta.');
+      return;
+    }
     const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',0.92));
     const jpeg=new Uint8Array(await blob.arrayBuffer());
     const pdf=CLPDF.crear(jpeg,c.width,c.height,w,h,M.titulo);
     await saveFile(safeName()+'.pdf',new Blob([pdf],{type:'application/pdf'}),'PDF guardado. Ábrelo o imprímelo; la página tiene el tamaño del flujograma.');
   }catch(e){toast('No se pudo crear el PDF.')}
 }
-$('b-png').onclick=exportPNG;$('b-pdf').onclick=exportPDF;
+$('b-png').onclick=exportPNG;$('b-pdf').onclick=exportPDF;$('b-expopt').onclick=opcionesExport;
 $('b-svg').onclick=()=>{if(!M.figuras.length){toast('No hay nada que exportar todavía.');return}saveFile(safeName()+'.svg',buildExport().svg,'SVG guardado. En PowerPoint: Insertar → Imágenes; luego clic derecho → Convertir en forma.')};
 $('b-json').onclick=saveJSON;
 function nombreFecha(){const d=new Date(),p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'-'+p(d.getHours())+p(d.getMinutes())}
@@ -1221,7 +1289,7 @@ const SPEC=`FORMATO «flujograma-v1» (JSON). Entrega SOLO el JSON, sin explicac
 REGLAS
 - "orientacion": horizontal (calles como filas, el flujo va de izquierda a derecha) o vertical (calles como columnas, el flujo va de arriba hacia abajo). Por defecto horizontal.
 - "calles": opcional (0, 1 o varias; de arriba hacia abajo si son horizontales, de izquierda a derecha si son verticales). "alto" es el grosor de la calle y es opcional (170 horizontal, 230 vertical).
-- "tipo": inicio | proceso | decision | texto | fin | documento | subproceso | datos (base de datos o sistema) | plazo (espera o fecha límite, con reloj) | plazocal (igual, con calendario).
+- "tipo": inicio | proceso | decision | texto | fin | documento | subproceso | datos (base de datos o sistema) | plazocal (plazo, espera o fecha límite, con calendario; también vale «plazo»).
 - "calle": id (o nombre) de la calle donde va la figura. Obligatorio si hay calles.
 - "paso": número (1, 2, 3…) en el sentido del flujo; el editor ubica la figura sola. Dos figuras no deben tener la misma calle y el mismo paso.
 - Sin calles, usa "paso" (sentido del flujo) y "fila" (1, 2, 3…, en el otro sentido) para ubicar. Opcional: "x" e "y" exactos.
@@ -1243,17 +1311,34 @@ $('b-fmt').onclick=()=>{
   $('m-ce').onclick=()=>importText(JSON.stringify(EJEMPLO));
   $('m-cs').onclick=async()=>{try{await navigator.clipboard.writeText(SPEC);toast('Formato copiado.')}catch(e){const r=document.createRange();r.selectNodeContents($('m-spec'));const s=getSelection();s.removeAllRanges();s.addRange(r);toast('Selecciona y copia con Ctrl+C.')}};
 };
+/* plantillas listas */
+function F(id,tipo,texto,calle,paso,extra){return Object.assign({id,tipo,texto,calle,paso},extra||{})}
+const PLANTILLAS=[
+ {nombre:'Aprobación de una solicitud',desc:'3 calles: quien pide, jefatura y finanzas. Con plazo de respuesta y corrección.',m:{formato:'flujograma-v1',titulo:'Aprobación de una solicitud',orientacion:'horizontal',
+  calles:[{id:'c1',nombre:'Solicitante'},{id:'c2',nombre:'Jefatura'},{id:'c3',nombre:'Finanzas'}],
+  figuras:[F('n1','inicio','Inicio','c1',1),F('n2','proceso','Completar la solicitud','c1',2),F('n3','plazocal','Respuesta en 3 días hábiles','c2',3),F('n4','proceso','Revisar la solicitud','c2',4),F('n5','decision','¿Aprueba?','c2',5),F('n6','proceso','Corregir la solicitud','c1',5),F('n7','proceso','Verificar presupuesto','c3',6),F('n8','proceso','Ejecutar y avisar','c1',7),F('n9','fin','Fin','c1',8)],
+  conexiones:[{de:'n1',a:'n2'},{de:'n2',a:'n3'},{de:'n3',a:'n4'},{de:'n4',a:'n5'},{de:'n5',a:'n7',texto:'Sí'},{de:'n5',a:'n6',texto:'No'},{de:'n6',a:'n2',linea:'punteada'},{de:'n7',a:'n8'},{de:'n8',a:'n9'}]}},
+ {nombre:'Proceso de compras',desc:'4 calles: solicitante, compras, proveedor y finanzas. Con plazo de entrega.',m:{formato:'flujograma-v1',titulo:'Proceso de compras',orientacion:'horizontal',
+  calles:[{id:'c1',nombre:'Solicitante'},{id:'c2',nombre:'Compras'},{id:'c3',nombre:'Proveedor'},{id:'c4',nombre:'Finanzas'}],
+  figuras:[F('n1','inicio','Necesidad de compra','c1',1),F('n2','documento','Pedido de compra','c1',2),F('n3','proceso','Pedir 3 cotizaciones','c2',3),F('n4','documento','Enviar cotización','c3',4),F('n5','proceso','Comparar y elegir','c2',5),F('n6','decision','¿Dentro del presupuesto?','c4',6),F('n7','proceso','Emitir orden de compra','c2',7),F('n12','proceso','Ajustar el pedido','c1',7),F('n8','plazocal','Entrega en 10 días','c3',8),F('n9','proceso','Recepción conforme','c1',9),F('n10','proceso','Pagar la factura','c4',10),F('n11','fin','Fin','c4',11)],
+  conexiones:[{de:'n1',a:'n2'},{de:'n2',a:'n3'},{de:'n3',a:'n4'},{de:'n4',a:'n5'},{de:'n5',a:'n6'},{de:'n6',a:'n7',texto:'Sí'},{de:'n6',a:'n12',texto:'No'},{de:'n12',a:'n2',linea:'punteada'},{de:'n7',a:'n8'},{de:'n8',a:'n9'},{de:'n9',a:'n10'},{de:'n10',a:'n11'}]}}];
+$('b-plant').onclick=()=>{
+  openModal('Plantillas',`<p>Elige una para abrirla y cambiarla a tu gusto. El flujograma actual queda guardado en «Mis flujogramas».</p>`+PLANTILLAS.map((p,i)=>`<button class="primary" data-pl="${i}" style="display:block;width:100%;text-align:left;margin:8px 0"><b>${esc(p.nombre)}</b><br><span style="font-weight:400;font-size:12px">${esc(p.desc)}</span></button>`).join(''),'<button id="m-c">Cerrar</button>');
+  $('m-c').onclick=closeModal;
+  $('modal').querySelectorAll('[data-pl]').forEach(b=>b.onclick=()=>importText(JSON.stringify(PLANTILLAS[+b.dataset.pl].m)));
+};
 if(window.CL_MANT)window.CL_MANT.backup=()=>{$('b-json').click()};
 const AYUDA=`<ol>
-  <li><b>Agregar figuras:</b> haz clic en una figura de la izquierda (o arrástrala al lienzo) y escribe. «Plazo» tiene reloj o calendario.</li>
+  <li><b>Agregar figuras:</b> haz clic en una figura de la izquierda (o arrástrala al lienzo) y escribe. «Plazo» lleva un calendario y texto editable.</li>
   <li><b>Escribir:</b> doble clic sobre una figura. <kbd>Enter</kbd> guarda; <kbd>Shift</kbd>+<kbd>Enter</kbd> hace otra línea. Con la figura seleccionada cambias alineación, tamaño, letra, negrita y cursiva.</li>
   <li><b>Conectar:</b> pasa el mouse sobre una figura y arrastra desde un punto azul hasta otra. Si sueltas en un espacio vacío, se crea una figura nueva ya conectada.</li>
   <li><b>Líneas:</b> clic en una línea para cambiarla a punteada, poner flechas, escribirle «Sí» / «No» o elegir su recorrido. Arrastra la manija azul del tramo del medio para correrlo; doble clic en la manija lo devuelve al centro.</li>
   <li><b>Calles:</b> «＋ Nueva calle»; «Filas» o «Columnas» eligen la dirección. Clic en su nombre para renombrar, subir, bajar, borrar o fijar el alto exacto (60 a 2000). Arrastra su borde para cambiar el alto.</li>
   <li><b>Color:</b> selecciona una o varias figuras y elige un color en la barra del lienzo.</li>
+  <li><b>Alinear:</b> selecciona 2 o más figuras (Shift o recuadro) y usa los botones Alinear / Repartir. Al arrastrar, una línea rosada avisa cuando quedas alineado con otra figura.</li>
   <li><b>Moverte:</b> barras de desplazamiento o rueda del mouse. <kbd>Ctrl</kbd> + rueda para zoom. Barra espaciadora + arrastrar también mueve. «Ver todo» te devuelve al inicio del lienzo.</li>
   <li><b>Abrir:</b> archivos .json de este editor, .drawio (diagrams.net) y .mmd (Mermaid), o texto pegado.</li>
-  <li><b>Exportar:</b> PNG, PDF (una página del tamaño del flujograma), SVG para PowerPoint, o «Guardar archivo» para seguir editando.</li>
+  <li><b>Exportar:</b> PNG, PDF (una hoja grande o dividido en hojas carta), SVG para PowerPoint, o «Guardar archivo». En «Opciones…» activas encabezado con fecha y marca de agua.</li>
   <li><b>Atajos:</b> <kbd>Ctrl</kbd>+<kbd>Z</kbd> deshacer, <kbd>Ctrl</kbd>+<kbd>Y</kbd> rehacer, <kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>V</kbd> copiar y pegar, <kbd>Ctrl</kbd>+<kbd>D</kbd> duplicar, <kbd>Supr</kbd> borrar, flechas para mover.</li>
   <li><b>Dos computadores:</b> en «i» → Guardar respaldo, elige una carpeta de Drive; en el otro equipo ábrelo con «Abrir / pegar».</li></ol>`;
 const VER='2.0.0';
@@ -1273,7 +1358,6 @@ const ICON={
   inicio:'<rect x="3" y="7" width="38" height="16" rx="8"/>',proceso:'<rect x="3" y="5" width="38" height="20" rx="4"/>',
   decision:'<polygon points="22,2 41,15 22,28 3,15"/>',texto:'<rect x="3" y="6" width="38" height="18" rx="3" stroke-dasharray="3 3"/><path d="M12 15h20" />',fin:'<rect x="3" y="7" width="38" height="16" rx="8" style="stroke-width:3"/>',
   documento:'<path d="M4 4H40V21Q31 14 22 21T4 21Z"/>',subproceso:'<rect x="3" y="5" width="38" height="20" rx="3"/><path d="M9 5V25M35 5V25"/>',datos:'<path d="M5 8A17 4 0 0 1 39 8V22A17 4 0 0 1 5 22Z"/><path d="M5 8A17 4 0 0 0 39 8"/>',
-  plazo:'<path d="M4 5H30A10 10 0 0 1 30 25H4Z"/><circle cx="13" cy="15" r="5"/><path d="M13 12V15L15.5 16.5"/>',
   plazocal:'<path d="M4 5H30A10 10 0 0 1 30 25H4Z"/><rect x="8" y="10" width="10" height="9" rx="1.5"/><path d="M8 13H18M11 8V11M15 8V11"/>'};
 $('shapes').style.cssText='display:flex;flex-direction:column;gap:6px';
 Object.keys(TIPOS).forEach(k=>{
@@ -1330,7 +1414,7 @@ async function boot(){
   }catch(e){}
 }
 applyView();boot();
-window.__fx={get M(){return M},serialize,fromData,parseText,importText,render,fit,exportPNG,exportPDF,buildExport,get store(){return store},restaurarRespaldo,respaldarTodo,get view(){return view},get G(){return G}};
+window.__fx={get M(){return M},serialize,fromData,parseText,importText,render,fit,exportPNG,exportPDF,buildExport,PLANTILLAS,alinear,get EXP(){return EXP},get store(){return store},restaurarRespaldo,respaldarTodo,get view(){return view},get G(){return G}};
 })();
 </script>
 
