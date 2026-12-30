@@ -316,11 +316,28 @@ function routeKinds(a,b,e){
     lvh:()=>{const s=sidePt(a,sv_),t=sidePt(b,th);return {k:'lvh',ss:sv_,ts:th,p:[s,{x:s.x,y:t.y},t]}}};
   return mk;
 }
+const SDIR={r:[1,0],l:[-1,0],t:[0,-1],b:[0,1]};
+function autoSide(g,o){const dx=o.x-g.x,dy=o.y-g.y,gx=Math.abs(dx)-(g.w+o.w)/2,gy=Math.abs(dy)-(g.h+o.h)/2;return gx>=gy?(dx>=0?'r':'l'):(dy>=0?'b':'t')}
+function routeSides(a,b,sa,sb,skip){
+  const s=sidePt(a,sa),t=sidePt(b,sb),m=24,da=SDIR[sa],db=SDIR[sb];
+  const p1={x:s.x+da[0]*m,y:s.y+da[1]*m},p4={x:t.x+db[0]*m,y:t.y+db[1]*m};
+  const mids=[[{x:p4.x,y:p1.y}],[{x:p1.x,y:p4.y}],[{x:(p1.x+p4.x)/2,y:p1.y},{x:(p1.x+p4.x)/2,y:p4.y}],[{x:p1.x,y:(p1.y+p4.y)/2},{x:p4.x,y:(p1.y+p4.y)/2}]];
+  let best=null;
+  for(const mid of mids){
+    const p=simp([s,p1,...mid,p4,t]);let len=0;for(let i=1;i<p.length;i++)len+=dist(p[i-1],p[i]);
+    const d0=[p[1].x-p[0].x,p[1].y-p[0].y],dN=[p[p.length-2].x-p[p.length-1].x,p[p.length-2].y-p[p.length-1].y];
+    const back=(d0[0]*da[0]+d0[1]*da[1]<-.5?500:0)+(dN[0]*db[0]+dN[1]*db[1]<-.5?500:0);
+    const cost=len/10+p.length*4+back+hitsFig(p,skip)*40;
+    if(!best||cost<best.cost)best={cost,p};
+  }
+  return best;
+}
 function computeRoutes(){
   RT={};const asg={};
   for(let pass=0;pass<3;pass++){
     for(const e of M.conexiones){
       const a=G[e.de],b=G[e.a];if(!a||!b)continue;
+      if(e.sd||e.ed){const sa=e.sd||autoSide(a,b),sb=e.ed||autoSide(b,a),r=routeSides(a,b,sa,sb,new Set([e.de,e.a]));RT[e.id]=r.p;asg[e.id]={ss:sa,ts:sb};r.p._k='sides';continue}
       const usedS=(id,side)=>M.conexiones.some(o=>o!==e&&asg[o.id]&&((o.de===id&&asg[o.id].ss===side)||(o.a===id&&asg[o.id].ts===side)));
       const dx=b.x-a.x,dy=b.y-a.y;
       const gx=Math.abs(dx)-(a.w+b.w)/2,gy=Math.abs(dy)-(a.h+b.h)/2;
@@ -495,6 +512,7 @@ function scene(o){
   if(o.screen&&selE){const e=M.conexiones.find(x=>x.id===selE),pts=e&&RT[e.id];
     const mh=(x,y,vert,conv)=>vert?`<g class="eh" data-eh="${e.id}" data-ax="x"${conv?` data-conv="${conv}"`:''}><rect x="${R(x-9)}" y="${R(y-16)}" width="18" height="32" rx="9" style="fill:${th.accent};stroke:${th.white};stroke-width:2"/><path d="M${R(x-3)} ${R(y-5)}V${R(y+5)}M${R(x+3)} ${R(y-5)}V${R(y+5)}" style="stroke:#fff;stroke-width:1.6;fill:none"/></g>`
       :`<g class="eh y" data-eh="${e.id}" data-ax="y"${conv?` data-conv="${conv}"`:''}><rect x="${R(x-16)}" y="${R(y-9)}" width="32" height="18" rx="9" style="fill:${th.accent};stroke:${th.white};stroke-width:2"/><path d="M${R(x-5)} ${R(y-3)}H${R(x+5)}M${R(x-5)} ${R(y+3)}H${R(x+5)}" style="stroke:#fff;stroke-width:1.6;fill:none"/></g>`;
+    if(pts&&pts.length>=2)[[pts[0],'s'],[pts[pts.length-1],'t']].forEach(([q,w])=>{s+=`<circle class="ep" data-ep="${e.id}:${w}" cx="${R(q.x)}" cy="${R(q.y)}" r="7" style="fill:${th.white};stroke:${th.accent};stroke-width:3;cursor:grab"/>`});
     if(pts&&pts.length===4){const vert=Math.abs(pts[1].x-pts[2].x)<.5;s+=mh((pts[1].x+pts[2].x)/2,(pts[1].y+pts[2].y)/2,vert,null)}
     else if(pts&&pts.length===3){ // en «L»: se puede correr cada tramo; la línea pasa a «Z» y sigue unida a las figuras
       const firstV=Math.abs(pts[0].x-pts[1].x)<.5,v=firstV?[pts[0],pts[1]]:[pts[1],pts[2]],hh=firstV?[pts[1],pts[2]]:[pts[0],pts[1]];
@@ -512,6 +530,10 @@ function drawOverlay(){
   const th=isDark()?TH.dark:TH.light;let s='';
   if(ovState){
     if(ovState.band){const b=ovState.band;s+=`<rect x="${Math.min(b.x0,b.x1)}" y="${Math.min(b.y0,b.y1)}" width="${Math.abs(b.x1-b.x0)}" height="${Math.abs(b.y1-b.y0)}" style="fill:${th.accent};fill-opacity:.12;stroke:${th.accent};stroke-width:1"/>`}
+    if(ovState.ep){const q=ovState.ep;
+      s+=`<path d="M${q.fx} ${q.fy} L${q.x} ${q.y}" style="stroke:${th.accent};stroke-width:2.5;stroke-dasharray:6 4;fill:none"/>`;
+      if(q.tgt){const g=G[q.tgt.id];s+=`<rect x="${g.x-g.w/2-5}" y="${g.y-g.h/2-5}" width="${g.w+10}" height="${g.h+10}" rx="9" style="fill:none;stroke:${th.accent};stroke-width:3"/>`;
+        for(const k of ['l','r','t','b']){const pt=sidePt(g,k),on=k===q.tgt.side;s+=`<circle cx="${R(pt.x)}" cy="${R(pt.y)}" r="${on?9:5}" style="fill:${on?th.accent:th.white};stroke:${th.accent};stroke-width:2"/>`}}}
     if(ovState.link){const l=ovState.link;s+=`<path d="M${l.x0} ${l.y0} L${l.x1} ${l.y1}" style="stroke:${th.accent};stroke-width:2.5;stroke-dasharray:6 4;fill:none"/>`;
       if(l.target){const g=G[l.target];s+=`<rect x="${g.x-g.w/2-5}" y="${g.y-g.h/2-5}" width="${g.w+10}" height="${g.h+10}" rx="9" style="fill:none;stroke:${th.accent};stroke-width:3"/>`}}
   }
@@ -609,7 +631,7 @@ function serialize(){
     calles:M.calles.map(c=>{const o={id:c.id,nombre:c.nombre,alto:c.alto};if(c.fs&&c.fs!==13)o.tam=c.fs;if(c.ff&&c.ff!=='std')o.fuente=c.ff;if(c.rot===90)o.giro=90;return o}),
     ...((M.cols||[]).length?{columnas:M.cols.map(c=>{const o={id:c.id,nombre:c.nombre,ancho:c.ancho};if(c.fs&&c.fs!==13)o.tam=c.fs;if(c.ff&&c.ff!=='std')o.fuente=c.ff;if(c.rot===90)o.giro=90;return o})}:{}),
     figuras:M.figuras.map(n=>{const o={id:n.id,tipo:n.tipo,texto:n.texto,color:n.color,x:Math.round(n.x),y:Math.round(n.y)};if(n.calle)o.calle=n.calle;if(n.ancho)o.ancho=n.ancho;if(n.al&&n.al!=='c')o.alineacion=n.al==='l'?'izquierda':'derecha';if(n.fs&&n.fs!==14)o.tam=n.fs;if(n.ff&&n.ff!=='std')o.fuente=n.ff;if(n.b)o.negrita=true;if(n.i)o.cursiva=true;return o}),
-    conexiones:M.conexiones.map(e=>{const o={id:e.id,de:e.de,a:e.a,linea:e.linea,flechas:e.flechas};if(e.texto)o.texto=e.texto;if(e.forma&&e.forma!=='auto')o.forma=e.forma;if(e.off)o.desvio=Math.round(e.off);return o})};
+    conexiones:M.conexiones.map(e=>{const o={id:e.id,de:e.de,a:e.a,linea:e.linea,flechas:e.flechas};if(e.texto)o.texto=e.texto;if(e.forma&&e.forma!=='auto')o.forma=e.forma;if(e.off)o.desvio=Math.round(e.off);if(e.sd)o.ladoDe=e.sd;if(e.ed)o.ladoA=e.ed;return o})};
 }
 const TIPO_ALIAS={inicio:'inicio',start:'inicio',comienzo:'inicio',proceso:'proceso',process:'proceso',actividad:'proceso',tarea:'proceso',paso:'proceso',decision:'decision',condicion:'decision',pregunta:'decision',texto:'texto',text:'texto',nota:'texto',comentario:'texto',fin:'fin',documento:'documento',doc:'documento',formulario:'documento',informe:'documento',subproceso:'subproceso',subrutina:'subproceso','proceso predefinido':'subproceso',datos:'datos','base de datos':'datos',basededatos:'datos',bd:'datos',database:'datos',sistema:'datos',archivo:'datos',end:'fin',termino:'fin',final:'fin',stop:'fin',plazo:'plazocal',retraso:'plazocal',espera:'plazocal',demora:'plazocal',vencimiento:'plazocal',delay:'plazocal',fecha:'plazocal',conector:'conector',conexion:'conector',enlace:'conector',empalme:'conector',circulo:'conector',connector:'conector',calendario:'plazocal',plazocal:'plazocal','fecha limite':'plazocal',fechalimite:'plazocal'};
 function fromData(d,warn){
@@ -668,7 +690,8 @@ function fromData(d,warn){
     m.conexiones.push({id,de,a,texto:c.texto?String(c.texto).slice(0,60):'',
       linea:['punteada','discontinua','dashed','punteado'].includes(ln)?'punteada':'continua',
       flechas:['ambas','ambos','doble','dos','<->','both'].includes(fl)?'ambas':['ninguna','sin','no','none','-','ninguno'].includes(fl)?'ninguna':'fin',
-      forma:['hvh','vhv','lhv','lvh'].includes(norm(c.forma))?norm(c.forma):'auto',off:Number.isFinite(+c.desvio)?Math.max(-3000,Math.min(3000,+c.desvio)):0});
+      forma:['hvh','vhv','lhv','lvh'].includes(norm(c.forma))?norm(c.forma):'auto',off:Number.isFinite(+c.desvio)?Math.max(-3000,Math.min(3000,+c.desvio)):0,
+      ...(['l','r','t','b'].includes(c.ladoDe)?{sd:c.ladoDe}:{}),...(['l','r','t','b'].includes(c.ladoA)?{ed:c.ladoA}:{})});
   });
   return m;
 }
@@ -771,7 +794,7 @@ function renderBar(){
       h+=`<span class="lbl">Línea</span><button data-a="linea:continua" class="${e.linea==='continua'?'on':''}">Continua</button><button data-a="linea:punteada" class="${e.linea==='punteada'?'on':''}">Punteada</button><span class="sep"></span>`;
       h+=`<span class="lbl">Flechas</span><button data-a="flechas:fin" class="${e.flechas==='fin'?'on':''}" title="Flecha hacia el final">→</button><button data-a="flechas:ambas" class="${e.flechas==='ambas'?'on':''}" title="Flechas en ambos sentidos">↔</button><button data-a="flechas:ninguna" class="${e.flechas==='ninguna'?'on':''}" title="Sin flechas">—</button><span class="sep"></span>`;
       h+=`<span class="lbl">Recorrido</span><select id="b-forma" aria-label="Forma del recorrido"><option value="auto"${(!e.forma||e.forma==='auto')?' selected':''}>Automático</option><option value="hvh"${e.forma==='hvh'?' selected':''}>Z horizontal</option><option value="vhv"${e.forma==='vhv'?' selected':''}>Z vertical</option><option value="lhv"${e.forma==='lhv'?' selected':''}>L horizontal primero</option><option value="lvh"${e.forma==='lvh'?' selected':''}>L vertical primero</option></select>`;
-      h+=`<button data-a="enderezar" title="Vuelve el tramo movido a su lugar"${e.off?'':' disabled'}>Centrar tramo</button><span class="sep"></span>`;
+      h+=`<button data-a="enderezar" title="Vuelve el tramo movido a su lugar"${e.off?'':' disabled'}>Centrar tramo</button><button data-a="lados" title="Los extremos vuelven a elegir su lado solos"${(e.sd||e.ed)?'':' disabled'}>Lados automáticos</button><span class="sep"></span>`;
       h+='<button data-a="etq">Texto (Sí / No…)</button><button data-a="inv">Invertir</button><button class="danger" data-a="del">Eliminar</button>';
     }
   }else if(selC&&(M.cols||[]).find(c=>c.id===selC)){
@@ -798,6 +821,7 @@ $('bar').addEventListener('click',e=>{
   else if(/^(aizq|acx|ader|asup|acy|ainf|dh|dv)$/.test(a))alinear(a);
   else if(a==='cfmt'){const n=M.figuras.find(n=>selN.has(n.id));if(n){fmtClip={al:n.al,fs:n.fs,ff:n.ff,b:n.b,i:n.i};renderBar();toast('Formato copiado. Selecciona otras figuras y pulsa «Pegar formato».')}}
   else if(a==='pfmt'){if(fmtClip){M.figuras.forEach(n=>{if(selN.has(n.id))['al','fs','ff','b','i'].forEach(k=>{if(fmtClip[k]===undefined)delete n[k];else n[k]=fmtClip[k]})});changed()}}
+  else if(a==='lados'){const x=M.conexiones.find(x=>x.id===selE);if(x){delete x.sd;delete x.ed;changed()}}
   else if(a==='enderezar'){const x=M.conexiones.find(x=>x.id===selE);if(x){x.off=0;changed()}}
   else if(a==='crename')openEditor('col',selC);
   else if(a==='cup')moveCol(selC,-1);else if(a==='cdown')moveCol(selC,1);
@@ -807,7 +831,7 @@ $('bar').addEventListener('click',e=>{
   else if(a==='cdel')delCol(selC);
   else if(a==='lrot'){const c=M.calles.find(c=>c.id===selL);if(c){if(v==='90')c.rot=90;else delete c.rot;changed()}}
   else if(a==='lalto'){const c=M.calles.find(c=>c.id===selL);if(c)altoCalle(c)}
-  else if(a==='inv'){const x=M.conexiones.find(x=>x.id===selE);if(x){[x.de,x.a]=[x.a,x.de];changed()}}
+  else if(a==='inv'){const x=M.conexiones.find(x=>x.id===selE);if(x){[x.de,x.a]=[x.a,x.de];[x.sd,x.ed]=[x.ed,x.sd];if(!x.sd)delete x.sd;if(!x.ed)delete x.ed;changed()}}
   else if(a==='lrename')openEditor('lane',selL);
   else if(a==='lup')moveLane(selL,-1);else if(a==='ldown')moveLane(selL,1);
   else if(a==='lbig'||a==='lsmall'){const c=M.calles.find(c=>c.id===selL);if(c){c.alto=Math.max(CALLE_MIN,Math.min(CALLE_MAX,c.alto+(a==='lbig'?40:-40)));changed()}}
@@ -1007,7 +1031,7 @@ sv.addEventListener('pointerdown',e=>{
     tG={mode:'pinch',c:tCtr()};e.stopImmediatePropagation();e.preventDefault();try{sv.setPointerCapture(e.pointerId)}catch(_){}return;
   }
   if(tPtr.size>2){e.stopImmediatePropagation();return}
-  if(!e.target.closest('[data-h],[data-n],[data-e],[data-lr],[data-eh]')){
+  if(!e.target.closest('[data-h],[data-n],[data-e],[data-lr],[data-eh],[data-ep],[data-cr]')){
     if(edState)closeEditor(true);
     const lt=e.target.closest('[data-l],[data-cl]');
     tG={mode:'pan',x:e.clientX,y:e.clientY,tx:view.tx,ty:view.ty,moved:false,lane:lt?lt.dataset.l:null,col:lt?lt.dataset.cl:null};
@@ -1046,11 +1070,16 @@ sv.addEventListener('pointerdown',e=>{
   if(e.button===1||(e.button===0&&spaceDown)){drag={mode:'pan',x:e.clientX,y:e.clientY,tx:view.tx,ty:view.ty};sv.setPointerCapture(e.pointerId);e.preventDefault();return}
   if(e.button!==0)return;
   computeGeom();
-  const p=toWorld(e),t=e.target.closest('[data-h],[data-n],[data-e],[data-l],[data-lr],[data-eh]');
+  const p=toWorld(e),t=e.target.closest('[data-h],[data-n],[data-e],[data-l],[data-cl],[data-cr],[data-lr],[data-eh],[data-ep]');
   const now=Date.now();
   const key=t?(t.dataset.eh?'x'+t.dataset.eh:t.dataset.n?'n'+t.dataset.n:t.dataset.e?'e'+t.dataset.e:t.dataset.l?'l'+t.dataset.l:null):null;
   const isDbl=key&&last.key===key&&now-last.t<380&&Math.hypot(e.clientX-last.x,e.clientY-last.y)<6;
   last={key:isDbl?null:key,t:now,x:e.clientX,y:e.clientY};
+  if(t&&t.dataset.ep){
+    const [eid,w]=t.dataset.ep.split(':'),ed=M.conexiones.find(x=>x.id===eid);if(!ed)return;
+    const pts=RT[eid],fx=w==='s'?pts[pts.length-1]:pts[0];
+    drag={mode:'ep',id:eid,end:w,fx:fx.x,fy:fx.y,moved:false,p0:p};sv.setPointerCapture(e.pointerId);e.preventDefault();return;
+  }
   if(t&&t.dataset.eh){
     const ed=M.conexiones.find(x=>x.id===t.dataset.eh);if(!ed)return;
     if(isDbl){ed.off=0;changed();e.preventDefault();return}
@@ -1130,6 +1159,11 @@ sv.addEventListener('pointermove',e=>{
     if(no!==(ed.off||0)||drag.moved){ed.off=no;drag.moved=true;render()}return}
   if(drag.mode==='band'){drag.moved=true;ovState.band.x1=p.x;ovState.band.y1=p.y;drawOverlay();return}
   if(drag.mode==='link'){const tgt=nodeAt(p,drag.from);ovState.link.x1=p.x;ovState.link.y1=p.y;ovState.link.target=tgt;drawOverlay();return}
+  if(drag.mode==='ep'){const ed=M.conexiones.find(x=>x.id===drag.id);if(!ed)return;
+    if(!drag.moved&&Math.hypot(p.x-drag.p0.x,p.y-drag.p0.y)<4)return;drag.moved=true;
+    const other=drag.end==='s'?ed.a:ed.de;let tgt=null;const id=nodeAt(p,other);
+    if(id){const g=G[id];let bs=null,bd=1e9;for(const k of ['l','r','t','b']){const pt=sidePt(g,k),d=Math.hypot(pt.x-p.x,pt.y-p.y);if(d<bd){bd=d;bs=k}}tgt={id,side:bs}}
+    ovState={ep:{fx:drag.fx,fy:drag.fy,x:p.x,y:p.y,tgt}};drag.tgt=tgt;drawOverlay();return}
   if(drag.mode==='cr'){const c=M.cols.find(c=>c.id===drag.id);if(!c)return;const nw=Math.max(CALLE_MIN,Math.min(CALLE_MAX,snapG(drag.w0+(isV()?p.y:p.x)-drag.y0)));if(nw!==c.ancho){c.ancho=nw;drag.moved=true;render()}return}
   if(drag.mode==='lr'){const c=M.calles.find(c=>c.id===drag.id);const nh=Math.max(CALLE_MIN,Math.min(CALLE_MAX,snapG(drag.h0+(isV()?p.x:p.y)-drag.y0)));if(nh!==c.alto){c.alto=nh;drag.moved=true;render()}return}
 });
@@ -1137,6 +1171,13 @@ function endDrag(e){
   if(!drag)return;const d=drag;drag=null;const ov=ovState;ovState=null;
   try{sv.releasePointerCapture(e.pointerId)}catch(_){}
   if(d.mode==='move'){if(d.moved)changed();else{if(!e.shiftKey&&selN.size>1){clearSel();selN.add(d.anchor)}refresh()}return}
+  if(d.mode==='ep'){const ed=M.conexiones.find(x=>x.id===d.id);
+    if(d.moved&&d.tgt&&ed){const t=d.tgt;
+      if(d.end==='s'){ed.de=t.id;ed.sd=t.side}else{ed.a=t.id;ed.ed=t.side}
+      if(ed.de===ed.a){toast('Una línea no puede unir una figura consigo misma.');refresh();return}
+      ed.off=0;changed()}
+    else{drawOverlay();if(d.moved)toast('Suelta el extremo sobre una figura.')}
+    return}
   if(d.mode==='lr'||d.mode==='cr'){if(d.moved)changed();else drawOverlay();return}
   if(d.mode==='eh'){if(d.moved)changed();else drawOverlay();return}
   if(d.mode==='band'){
@@ -1441,6 +1482,7 @@ REGLAS
   "linea": continua | punteada (por defecto continua).
   "flechas": fin | ambas | ninguna (por defecto fin).
   "forma" (opcional): hvh | vhv | lhv | lvh (recorrido de la línea); "desvio": número de píxeles que se corre el tramo del medio.
+  "ladoDe" / "ladoA" (opcional): lado de la figura donde sale / llega la línea: l (izquierda) | r (derecha) | t (arriba) | b (abajo).
 - Cada decisión debe tener al menos dos salidas con etiqueta.
 - Textos cortos (máx. ~60 caracteres por figura).`;
 $('b-fmt').onclick=()=>{
@@ -1490,6 +1532,7 @@ const AYUDA=`<ol>
   <li><b>Agregar figuras:</b> haz clic en una figura de la izquierda (o arrástrala al lienzo) y escribe. «Plazo» lleva un calendario y texto editable.</li>
   <li><b>Escribir:</b> doble clic sobre una figura. <kbd>Enter</kbd> guarda; <kbd>Shift</kbd>+<kbd>Enter</kbd> hace otra línea. Con la figura seleccionada, la cinta de arriba muestra alineación, tamaño, letra, negrita y cursiva; «Copiar formato» y «Pegar formato» lo pasan a otras figuras.</li>
   <li><b>Conectar:</b> pasa el mouse sobre una figura y arrastra desde un punto azul hasta otra. Si sueltas en un espacio vacío, se crea una figura nueva ya conectada.</li>
+  <li><b>Extremos:</b> con la línea seleccionada, arrastra un círculo de sus extremos a otro punto de la misma figura (cambia el lado) o a otra figura (cambia el flujo).</li>
   <li><b>Líneas:</b> clic en una línea para cambiarla a punteada, poner flechas, escribirle «Sí» / «No» o elegir su recorrido. Arrastra la manija azul del tramo del medio para correrlo; doble clic en la manija lo devuelve al centro.</li>
   <li><b>Columnas:</b> «＋ Nueva» en el lateral agrega una columna (etapa) con nombre que cruza las calles. Clic en su nombre para renombrar, mover, cambiar ancho, letra y giro; arrastra su borde para el ancho. Las figuras quedan libres.</li>
   <li><b>Calles:</b> «＋ Nueva calle»; «Filas» o «Columnas» eligen la dirección. Clic en su nombre para renombrar, subir, bajar, borrar o fijar el alto exacto (60 a 2000). Arrastra su borde para cambiar el alto.</li>
